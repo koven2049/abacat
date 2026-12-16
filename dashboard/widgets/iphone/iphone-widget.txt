@@ -1,0 +1,420 @@
+// Abacat · Run in Scriptable once before adding the Lock Screen widget.
+const origin = "__AIUSAGE_ORIGIN__";
+const secure = /^https:\/\/(?:[a-z0-9.-]+|\[[a-f0-9:]+\])(?::\d{1,5})?$/i.test(origin);
+const tokenKey = "aiusage.widget.token." + origin;
+const dataKey = "aiusage.widget.today." + origin;
+const zh = Device.language().startsWith("zh");
+const t = (cn, en) => zh ? cn : en;
+const brand = t("账房猫", "Abacat");
+let family = config.runsInApp ? "accessoryRectangular" : config.widgetFamily;
+const expanded = () => ["large", "extraLarge", "extraLargePortrait"].includes(family);
+const ink = new Color("#123b38");
+const accent = new Color("#0a6147");
+const read = key => Keychain.contains(key) ? Keychain.get(key) : null;
+
+function remove(key) {
+  if (Keychain.contains(key)) Keychain.remove(key);
+}
+
+async function request(endpoint, token, code) {
+  const req = new Request(origin + "/api/v1/widget/" + endpoint);
+  req.allowInsecureRequest = false;
+  req.onRedirect = () => null;
+  req.timeoutInterval = 8;
+  req.method = code ? "POST" : "GET";
+  const headers = { Authorization: "Bearer " + token, "Cache-Control": "no-store" };
+  if (!code) headers["X-Abacat-Widget"] = expanded() ? "trends" : "tokens";
+  if (code) {
+    headers["Content-Type"] = "application/json";
+    req.body = JSON.stringify({ code });
+  }
+  req.headers = headers;
+  // Read status before parsing. A proxy may return HTML on a revoked credential.
+  try {
+    const body = await req.loadString();
+    const status = req.response?.statusCode;
+    return { status, data: status === 200 ? JSON.parse(body) : null };
+  } catch {
+    // Never show a network error or a response body on the Lock Screen.
+    return { status: req.response?.statusCode, data: null };
+  }
+}
+
+async function pair() {
+  const prompt = new Alert();
+  prompt.title = t("配对账房猫", "Pair Abacat");
+  prompt.message = t("输入或粘贴看板生成的 8 位配对码。", "Enter or paste the 8-digit code from your dashboard.");
+  prompt.addSecureTextField(t("配对码", "Pairing code"), "").setNumberPadKeyboard();
+  prompt.addAction(t("配对", "Pair"));
+  prompt.addCancelAction(t("取消", "Cancel"));
+  if (await prompt.presentAlert() !== 0) return;
+  const input = prompt.textFieldValue(0).trim();
+  if (!/^\d{4} ?\d{4}$/.test(input)) return null;
+  const code = input.replace(" ", "");
+  const token = "aiw_" + (UUID.string() + UUID.string()).replace(/-/g, "").toLowerCase();
+  const { data } = await request("claim", token, code);
+  if (data?.paired !== true) return null;
+  remove(dataKey);
+  Keychain.set(tokenKey, token);
+  return token;
+}
+
+const previews = {
+  accessoryRectangular: [t("预览锁屏", "Lock Screen"), "presentAccessoryRectangular"],
+  small: [t("小号", "Small"), "presentSmall"],
+  medium: [t("中号", "Medium"), "presentMedium"],
+  large: [t("大号", "Large"), "presentLarge"],
+  extraLarge: [t("特大号 · 横向", "Extra large · Landscape"), "presentExtraLarge"],
+  extraLargePortrait: [t("特大号 · 竖向", "Extra large · Portrait"), "presentExtraLargePortrait"],
+};
+
+async function chooseAction() {
+  const menu = new Alert();
+  menu.title = brand;
+  const probe = new ListWidget();
+  const sizes = Object.keys(previews).filter(name =>
+    (name !== "extraLarge" || Device.isPad()) &&
+    (name !== "extraLargePortrait" || parseInt(Device.systemVersion(), 10) >= 27) &&
+    typeof probe[previews[name][1]] === "function");
+  for (const name of sizes) menu.addAction(previews[name][0]);
+  menu.addAction(t("重新配对", "Pair again"));
+  menu.addCancelAction(t("取消", "Cancel"));
+  const index = await menu.presentSheet();
+  return index === sizes.length ? "pair" : sizes[index];
+}
+
+function day(time, timeZone) {
+  return new Intl.DateTimeFormat("sv-SE", {
+    timeZone, year: "numeric", month: "2-digit", day: "2-digit",
+  }).format(time);
+}
+
+function leader(input) {
+  if (!input || typeof input.name !== "string" ||
+      !Number.isSafeInteger(input.totalTokens) || input.totalTokens <= 0) return null;
+  const name = input.name.replace(/[\p{Cc}\p{Cf}\s]+/gu, " ").trim();
+  return name ? { name, totalTokens: input.totalTokens } : null;
+}
+
+// The cache expires at dashboard midnight, including the fixed seven-day window.
+function summary(input) {
+  if (!input) return null;
+  const { date, timezone, totalTokens, lastSync, incomplete } = input;
+  if (typeof timezone !== "string" || typeof date !== "string" ||
+      !(totalTokens === null || Number.isSafeInteger(totalTokens)) ||
+      typeof incomplete !== "boolean" ||
+      !(lastSync === null || (typeof lastSync === "string" && Number.isFinite(Date.parse(lastSync))))) return null;
+  try {
+    if (date !== day(Date.now(), timezone)) return null;
+  } catch { return null; } // Unknown time zone on this device.
+  const snapshot = { date, timezone, totalTokens, incomplete,
+    lastSync: lastSync === null ? null : new Date(lastSync).toISOString() };
+  if (Object.hasOwn(input, "topAgent") && Object.hasOwn(input, "topModel")) {
+    snapshot.topAgent = leader(input.topAgent);
+    snapshot.topModel = leader(input.topModel);
+  }
+  const count = n => n === null || Number.isSafeInteger(n);
+  const { hourly, daily } = input;
+  if (Array.isArray(daily) && daily.length === 7 && daily.every(count) && daily[6] === totalTokens) {
+    snapshot.daily = daily.slice();
+  }
+  if (Array.isArray(hourly) && hourly.length <= 25 && hourly.every(point =>
+    typeof point?.hour === "string" && /^(?:[01]\d|2[0-3])$/.test(point.hour) && count(point.totalTokens))) {
+    snapshot.hourly = hourly.map(({ hour, totalTokens }) => ({ hour, totalTokens }));
+  }
+  return snapshot;
+}
+
+function compact(value, decimals) {
+  if (value === null) return "—";
+  if (Math.abs(value) < 1000) return String(value);
+  const units = ["", "K", "M", "B", "T", "P"];
+  let unit = 0;
+  while (Math.abs(Number(value.toFixed(decimals))) >= 1000 && unit < units.length - 1) {
+    value /= 1000;
+    unit++;
+  }
+  return value.toFixed(decimals) + units[unit];
+}
+
+function shortName(name, limit) {
+  const letters = Array.from(name);
+  let width = 0;
+  for (const [index, letter] of letters.entries()) {
+    width += /[^\x20-\x7e]/.test(letter) ? 2 : 1;
+    if (width > limit || (width === limit && index < letters.length - 1)) {
+      return letters.slice(0, index).join("").trimEnd() + "…";
+    }
+  }
+  return name;
+}
+
+function stamp(data, stale) {
+  const offline = t("离线", "Stale");
+  const waiting = t("待同步", "Waiting");
+  if (!data.lastSync) return stale ? offline : waiting;
+  const sync = new Date(data.lastSync);
+  if (day(sync, data.timezone) !== data.date) return stale ? offline : waiting;
+  const clock = new Intl.DateTimeFormat("en-GB", {
+    timeZone: data.timezone, hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).format(sync);
+  if (stale) return inline ? offline : offline + " " + clock;
+  return data.incomplete ? t("最后更新: ", "Last updated: ") + clock : clock;
+}
+
+function text(parent, value, font, scale = 0.75, color = ink) {
+  const line = parent.addText(value);
+  line.font = font;
+  if (!accessory) line.textColor = color;
+  line.lineLimit = 1;
+  line.minimumScaleFactor = scale;
+  return line;
+}
+
+function row(parent, spacing = 4) {
+  const line = parent.addStack();
+  line.layoutHorizontally();
+  line.centerAlignContent();
+  line.spacing = spacing;
+  return line;
+}
+
+function column(parent, spacing) {
+  const group = parent.addStack();
+  group.layoutVertically();
+  group.spacing = spacing;
+  return group;
+}
+
+function share(value, total, scope) {
+  if (!(value > 0 && total >= value)) return null;
+  const p = 100 * value / total;
+  const percent = p < 1 ? "<1%" : p > 99 && p < 100 ? ">99%" : Math.round(p) + "%";
+  return scope === "agent" ? t("占该 Agent " + percent, percent + " of agent")
+    : t("占今日 " + percent, percent + " of total");
+}
+
+function stat(parent, title, value, heading = false) {
+  const line = row(parent);
+  text(line, title, heading ? Font.semiboldSystemFont(14) : Font.systemFont(12));
+  line.addSpacer(null);
+  text(line, value, Font.systemFont(12)).rightAlignText();
+}
+
+function peak(values) {
+  return values.reduce((best, n, index) =>
+    n > 0 && (best === -1 || n > values[best]) ? index : best, -1);
+}
+
+// All bars share a baseline. Missing samples leave a gap, reported zeroes get a tick.
+function bars(parent, values, highlight, width, color, labels) {
+  const graph = row(parent, 0);
+  graph.bottomAlignContent();
+  const height = detailed ? 62 : 33;
+  const max = Math.max(1, ...values.filter(Number.isFinite));
+  for (const [i, n] of values.entries()) {
+    if (i) graph.addSpacer(null);
+    const item = column(graph, 3);
+    if (labels && detailed) text(item, compact(n, 1), Font.systemFont(10));
+    const bar = item.addStack();
+    bar.size = new Size(width, n > 0 ? Math.max(3, Math.round(height * n / max)) : 2);
+    bar.cornerRadius = Math.min(4, width / 2);
+    bar.backgroundColor = n == null ? Color.clear() : n < 0 ? new Color("#9d442d")
+      : i === highlight ? accent : new Color(color, n === 0 ? 0.32 : 0.78);
+    if (labels) text(item, labels[i], Font.systemFont(10));
+  }
+}
+
+function hourlyPanel(parent, hours) {
+  const values = hours.map(p => p.totalTokens);
+  const best = peak(values);
+  const missing = values.includes(null);
+  const highlight = best < 0 ? "—" : hours[best].hour + ":00 · " + compact(values[best], 1);
+  stat(parent, t("今日分时", "Hourly"), (missing ? t("已报最高 ", "Reported peak ") : t("峰值 ", "Peak ")) + highlight, true);
+  // Keep the full day's scale even shortly after midnight. A DST day may have 23 or 25 slots.
+  const last = hours[hours.length - 1];
+  const slots = [...hours];
+  for (let h = Number(last.hour) + 1; h < 24; h++) {
+    slots.push({ hour: String(h).padStart(2, "0"), totalTokens: null });
+  }
+  bars(parent, slots.map(p => p.totalTokens), best, 6, "#238572");
+  const axis = row(parent, 0);
+  for (const label of ["00", "06", "12", "18", "23"]) {
+    if (label !== "00") axis.addSpacer(null);
+    text(axis, label, Font.systemFont(10));
+  }
+  if (detailed) {
+    stat(parent, t("最新时段", "Latest hour"), last.hour + ":00 · " + compact(last.totalTokens, 1));
+    stat(parent, t("有用量的小时", "Active hours"), String(values.filter(v => v > 0).length));
+  }
+}
+
+function dailyPanel(parent, daily, date) {
+  const reported = daily.filter(Number.isFinite);
+  const sum = reported.reduce((total, value) => total + value, 0);
+  const label = reported.length === 7 ? t("合计 ", "Total ")
+    : t("已报 " + reported.length + " 天 · ", reported.length + " days · ");
+  stat(parent, t("近 7 天", "Last 7 days"), label + compact(sum, 1), true);
+  const dates = daily.map((_, i) => {
+    const day = new Date(Date.parse(date) + (i - 6) * 86400000);
+    return (day.getUTCMonth() + 1) + "/" + day.getUTCDate();
+  });
+  bars(parent, daily, 6, 24, "#3984a1", dates);
+  if (detailed) {
+    stat(parent, t("昨日全天", "Yesterday"), compact(daily[5], 1));
+    const best = peak(daily);
+    stat(parent, t("最高日", "Peak day"), best < 0 ? "—" : dates[best] + " · " + compact(daily[best], 1));
+  }
+}
+
+function renderTrends(widget, data) {
+  const panels = [];
+  if (data.hourly?.some(p => p.totalTokens !== null)) {
+    panels.push(group => hourlyPanel(group, data.hourly));
+  } else panels.push(group => stat(group, t("今日分时", "Hourly"), t("暂无分时数据", "No hourly data"), true));
+  if (data.daily?.some(Number.isFinite)) {
+    panels.push(group => dailyPanel(group, data.daily, data.date));
+  } else panels.push(group => stat(group, t("近 7 天", "Last 7 days"), t("暂无每日数据", "No daily data"), true));
+  const content = landscape ? row(widget, 28) : widget;
+  for (const panel of panels) {
+    if (!landscape) widget.addSpacer(null);
+    panel(column(content, detailed ? 7 : 4));
+  }
+}
+
+function render(widget, content) {
+  if (typeof content === "string") {
+    if (!inline && !circular) text(widget, brand, Font.semiboldSystemFont(14));
+    text(widget, content, Font.systemFont(12));
+    return;
+  }
+  const { data, stale } = content;
+  const today = t("今日", "Today");
+  const total = compact(data.totalTokens, 2);
+  const updated = stamp(data, stale);
+  if (inline || circular) {
+    text(widget, inline ? today + " " + total + " · " + updated : total, Font.semiboldSystemFont(13));
+    return;
+  }
+
+  const size = accessory ? 12 : wide ? 16 : 14;
+  const labelFont = Font.systemFont(size);
+  const detailsFont = Font.mediumMonospacedSystemFont(size);
+  const totalFont = Font.semiboldMonospacedSystemFont(accessory ? 15 : wide ? 28 : 18);
+  const header = row(widget);
+  if (wide) {
+    header.spacing = 8;
+    const mark = header.addStack();
+    mark.layoutHorizontally();
+    mark.bottomAlignContent();
+    mark.spacing = 2;
+    for (const height of [6, 12, 18]) {
+      const bar = mark.addStack();
+      bar.size = new Size(4, height);
+      bar.cornerRadius = 1;
+      bar.backgroundColor = accent;
+    }
+  }
+  text(header, today, labelFont);
+  text(header, total, totalFont, 0.88, accent);
+  header.addSpacer(null);
+  const ownLine = family === "small" && updated.length > 10;
+  const sync = text(ownLine ? widget : header, updated,
+    Font.systemFont(wide ? 13 : ownLine ? 11 : updated.includes(" ") ? 9 : 10));
+  sync.rightAlignText();
+  sync.textOpacity = accessory ? 0.72 : 0.85;
+  if (expanded()) {
+    if (landscape) widget.addSpacer(null);
+    renderTrends(widget, data);
+  }
+  if (wide) widget.addSpacer(null);
+  if (!Object.hasOwn(data, "topAgent")) {
+    text(widget, t("在看板开启排名", "Enable rankings on dashboard"), labelFont).textOpacity = sync.textOpacity;
+    return;
+  }
+  const ranks = wide ? column(widget, 7) : widget;
+  for (const [entry, fallback, part] of [
+    [data.topAgent, "Agent", share(data.topAgent?.totalTokens, data.totalTokens, "today")],
+    [data.topModel, t("模型", "Model"), share(data.topModel?.totalTokens, data.topAgent?.totalTokens, "agent")],
+  ]) {
+    const line = row(ranks, wide ? 9 : 4);
+    text(line, entry ? shortName(entry.name, accessory ? 13 : 16) : fallback, labelFont);
+    line.addSpacer(null);
+    if (wide && part) text(line, part, Font.systemFont(12)).textOpacity = 0.85;
+    text(line, compact(entry?.totalTokens ?? null, 1), detailsFont, 0.88).rightAlignText();
+  }
+}
+
+async function content() {
+  if (!secure) return t("请使用 HTTPS 看板", "Use an HTTPS dashboard");
+  let token = read(tokenKey);
+  if (config.runsInApp) {
+    const action = token ? await chooseAction() : "pair";
+    if (!action) return null;
+    if (action === "pair") {
+      token = await pair();
+      if (token === undefined) return null;
+      if (!token) return t("配对失败，请重试", "Pairing failed. Retry.");
+    } else family = action;
+  }
+  if (!token) return t("请在 Scriptable 配对", "Pair in Scriptable");
+  const { status, data } = await request("today", token);
+  // A foreground re-pair may have replaced the token while this request ran.
+  if (read(tokenKey) !== token) return t("请刷新", "Refresh");
+  if (status === 401 || status === 403) {
+    remove(dataKey);
+    remove(tokenKey);
+    return t("请在 Scriptable 重新配对", "Pair again in Scriptable");
+  }
+  const current = summary(data);
+  if (current) {
+    Keychain.set(dataKey, JSON.stringify(current));
+    return { data: current, stale: false };
+  }
+  const saved = read(dataKey);
+  let cached;
+  try { cached = summary(JSON.parse(saved)); }
+  catch { /* Discard an unreadable snapshot without losing the pairing. */ }
+  if (cached) {
+    const cleaned = JSON.stringify(cached);
+    if (cleaned !== saved) Keychain.set(dataKey, cleaned);
+    return { data: cached, stale: true };
+  }
+  remove(dataKey);
+  return t("刷新失败", "Refresh failed");
+}
+
+let view;
+try { view = await content(); }
+catch { view = t("刷新失败", "Refresh failed"); }
+const inline = family === "accessoryInline";
+const circular = family === "accessoryCircular";
+const accessory = inline || circular || family === "accessoryRectangular";
+const wide = !accessory && family !== "small";
+const landscape = family === "extraLarge";
+const detailed = landscape || family === "extraLargePortrait";
+if (view) {
+  const widget = new ListWidget();
+  if (accessory) {
+    // Lock Screen colors follow the wallpaper. An opaque fill can become a solid monochrome block.
+    widget.addAccessoryWidgetBackground = false;
+    widget.backgroundColor = Color.clear();
+    widget.setPadding(0, 0, 0, 0);
+  } else {
+    const gradient = new LinearGradient();
+    gradient.colors = [new Color("#effac4"), new Color("#abefd4"), new Color("#9eddf8")];
+    gradient.locations = [0, 0.5, 1];
+    gradient.startPoint = new Point(0, 0);
+    gradient.endPoint = new Point(1, 1);
+    widget.backgroundGradient = gradient;
+    const padding = !wide ? 12 : detailed ? 20 : 16;
+    widget.setPadding(padding, padding, padding, padding);
+  }
+  widget.spacing = accessory ? 1 : wide ? 0 : 8;
+  widget.refreshAfterDate = new Date(Date.now() + 15 * 60 * 1000);
+  if (secure) widget.url = origin + "/#mobile";
+  render(widget, view);
+  if (config.runsInApp) await widget[previews[family][1]]();
+  else Script.setWidget(widget);
+}
+Script.complete();

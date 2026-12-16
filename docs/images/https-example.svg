@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="232" viewBox="0 0 820 232" role="img" aria-labelledby="title desc" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="middle" fill="#20372f">
+  <title id="title">Two addresses for one dashboard</title>
+  <desc id="desc">Use the local address on the host Mac and the full HTTPS URL on other devices.</desc>
+  <rect x="1" y="1" width="818" height="230" rx="16" fill="#f6faf8" stroke="#c9ded4"/>
+  <g stroke="#649380" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M192 136v14q0 10 10 10h394q10 0 10-10v-14M410 160v15m-5-5 5 5 5-5"/>
+  </g>
+  <g fill="white" stroke="#c9ded4">
+    <rect x="18" y="16" width="348" height="120" rx="12"/>
+    <rect x="410" y="16" width="392" height="120" rx="12" stroke="#80baa2"/>
+  </g>
+  <g font-weight="600" font-size="19">
+    <text x="192" y="46">Office Mac</text>
+    <text x="606" y="46">Laptop and phone</text>
+  </g>
+  <rect x="33" y="58" width="318" height="34" rx="7" fill="#eef2f1"/>
+  <rect x="425" y="58" width="362" height="34" rx="7" fill="#dff4e9"/>
+  <g font-family="Menlo, Consolas, monospace" font-size="16">
+    <text x="192" y="81">http://127.0.0.1:8400</text>
+    <text x="606" y="81" fill="#115e49">https://office-mac.example.ts.net</text>
+  </g>
+  <g font-size="15" fill="#466457">
+    <text x="192" y="117">Only on this Mac</text>
+    <text x="606" y="117">Copy the entire URL, including https://</text>
+  </g>
+  <rect x="265" y="181" width="290" height="36" rx="10" fill="#115e49"/>
+  <text x="410" y="205" font-size="17" font-weight="600" fill="#fff">One Abacat dashboard</text>
+</svg>

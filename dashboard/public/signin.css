@@ -1,0 +1,15 @@
+.login-layout { display: grid; justify-items: center; padding: clamp(2rem, 12vh, 7rem) var(--edge) 2rem; }
+.login-panel {
+  width: min(100%, 24rem);
+  padding: 1.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.login-panel h1 { margin-bottom: 1.2rem; }
+.login-panel form { display: grid; gap: .5rem; }
+.login-panel form button { margin-top: .35rem; }
+.login-panel > button { margin-top: .75rem; }
+
+#password-setup .command { margin-block: .75rem; }

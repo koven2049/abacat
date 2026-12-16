@@ -1,0 +1,28 @@
+name: Feature request · 功能建议
+description: Suggest a new feature or a better way to use Abacat. 提议新功能或改进现有体验。
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use fictional examples. For a new coding tool, choose **New agent support**.
+        举例请用虚构数据。想接入新的编程工具，请选「新增 Agent」。
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do? · 你想完成什么？
+      description: Describe a task that is difficult today. 说说你在哪一步遇到了不便。
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Suggested change · 希望怎样改进？
+      description: A sample command or screen layout can help. 可以举例说明理想的命令或界面。
+    validations:
+      required: true
+  - type: textarea
+    id: workaround
+    attributes:
+      label: How do you handle it now? · 你现在怎么解决？

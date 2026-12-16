@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="754" height="120" viewBox="0 0 754 120" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="16" font-weight="600" fill="#20372f" role="img" aria-labelledby="title desc">
+  <title id="title">开发与部署</title>
+  <desc id="desc">准备 Git 和 Node.js，克隆仓库，选择本机启动或在 Mac 上独立托管，最后登录看板。</desc>
+  <g transform="translate(1 60)">
+    <rect y="-23" width="204" height="46" rx="9" fill="#f5f9f7" stroke="#c3d8cd"/>
+    <circle cx="24" r="12" fill="#d6efe2"/>
+    <text x="24" y="5" text-anchor="middle" font-size="14" fill="#126846">1</text>
+    <text x="45" y="6">准备 Git 和 Node.js</text>
+  </g>
+  <path fill="none" stroke="#638f7b" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M211 60h21 M226 55l6 5-6 5"/>
+  <g transform="translate(239 60)">
+    <rect y="-23" width="128" height="46" rx="9" fill="#f5f9f7" stroke="#c3d8cd"/>
+    <circle cx="24" r="12" fill="#d6efe2"/>
+    <text x="24" y="5" text-anchor="middle" font-size="14" fill="#126846">2</text>
+    <text x="45" y="6">克隆仓库</text>
+  </g>
+  <path fill="none" stroke="#638f7b" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M373 60h14 M387 60v-26q0-8 8-8h13 M402 21l6 5-6 5
+           M387 60v26q0 8 8 8h13 M402 89l6 5-6 5"/>
+  <g transform="translate(415 26)">
+    <rect y="-23" width="162" height="46" rx="9" fill="#f5f9f7" stroke="#c3d8cd"/>
+    <circle cx="24" r="12" fill="#d6efe2"/>
+    <text x="24" y="5" text-anchor="middle" font-size="14" fill="#126846">3</text>
+    <text x="45" y="6">本机启动</text>
+  </g>
+  <text x="496" y="65" text-anchor="middle" font-size="14" fill="#558672">或</text>
+  <g transform="translate(415 94)">
+    <rect y="-23" width="162" height="46" rx="9" fill="#f5f9f7" stroke="#c3d8cd"/>
+    <circle cx="24" r="12" fill="#d6efe2"/>
+    <text x="24" y="5" text-anchor="middle" font-size="14" fill="#126846">3</text>
+    <text x="45" y="6">Mac 独立托管</text>
+  </g>
+  <path fill="none" stroke="#638f7b" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M583 26h13q8 0 8 8v52q0 8-8 8h-13 M604 60h14 M612 55l6 5-6 5"/>
+  <g transform="translate(625 60)">
+    <rect y="-23" width="128" height="46" rx="9" fill="#e4f6ec" stroke="#7fbd9e"/>
+    <circle cx="24" r="12" fill="#16734f"/>
+    <text x="24" y="5" text-anchor="middle" font-size="14" fill="white">4</text>
+    <text x="45" y="6">登录看板</text>
+  </g>
+</svg>

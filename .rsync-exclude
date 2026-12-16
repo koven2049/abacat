@@ -1,0 +1,12 @@
+.*/
+/.git*
+/.rsync-exclude
+/config/
+/data/
+/run/
+/logs/
+.env
+*.sqlite3*
+*.aiusage-signing.pem
+push-secret.key
+.DS_Store

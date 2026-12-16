@@ -1,0 +1,35 @@
+name: Setup and usage help · 安装与使用求助
+description: Get help with installation, sync, the dashboard or widgets. 咨询安装、同步、看板或小组件的使用方法。
+title: "[Help] "
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Omit personal details, pairing links, QR codes, keys and configuration files.
+        请勿提供个人信息、配对链接、二维码、密钥或配置文件。
+  - type: dropdown
+    id: area
+    attributes:
+      label: Topic · 需要哪方面的帮助？
+      options:
+        - Installation or update · 安装或升级
+        - Command line · 命令行
+        - Ledger or sync · 账本或同步
+        - Dashboard or PWA · 网页或手机看板
+        - Scriptable widgets · 小组件
+        - Other · 其他
+    validations:
+      required: true
+  - type: textarea
+    id: question
+    attributes:
+      label: Where are you stuck? · 卡在哪一步？
+      description: Describe your goal, what you tried and what you saw. 请说明你想做什么、试过哪些步骤、看到了什么。
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Device and software versions · 设备和软件版本
+      placeholder: "iPhone, iOS, Scriptable"

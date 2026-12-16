@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="账房猫把 Codex、Claude Code 等编程工具留下的用量记录放进一本本地账本。看每天的变化、找出用量大的会话、比较模型费用，也能把几台电脑合在一起看。">
+  <title>账房猫产品介绍 · 你的 AI 编程用量花在哪儿？</title>
+  <style>
+    :root {
+      --paper: #fafaf5;
+      --ink: #152e26;
+      --muted: #4b645a;
+      --green: #096347;
+      --tint: #e3f0e7;
+      --line: #d0ddd4;
+      --warm: #a23f23;
+      --face: #fff;
+      font: clamp(1rem, .35rem + .82vw, 1.68rem)/1.82 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+      color: var(--ink);
+      background: var(--paper);
+      font-variant-numeric: tabular-nums;
+      scroll-padding-top: 1.25rem;
+    }
+    * { box-sizing: border-box }
+    body, h1, h2, h3, p, figure, ul, ol { margin: 0 }
+    a { color: var(--green); text-underline-offset: .24em; text-decoration-thickness: 1px }
+    a:hover { color: var(--warm) }
+    :focus-visible { outline: .17rem solid var(--warm); outline-offset: .2rem }
+    .wrap { width: min(91%, 72rem); margin-inline: auto }
+    .head, .brand, .mast, .actions, .end, .chart-heading { display: flex; align-items: center }
+    .head, .end, .chart-heading { justify-content: space-between }
+    .head { padding: 1.14rem 0; border-bottom: 1px solid var(--line); gap: .5rem }
+    .brand { gap: .54rem; line-height: 1; font-size: 1.32rem; font-weight: 800 }
+    .brand svg { width: 2.25rem; height: 2.25rem }
+    .brand small { font-size: 1rem; font-weight: 550; color: var(--muted) }
+    .head a, .actions a, .end a { font-weight: 650; font-size: .92rem; text-decoration: none }
+    .mast { display: grid; grid-template-columns: 1.14fr 1fr; gap: 6%; padding: 4.4rem 0 4.8rem }
+    .overline { color: var(--green); font-size: .88rem; font-weight: 700; letter-spacing: .08em }
+    h1 { font-size: clamp(2.4rem, 4.18vw, 3.68rem); letter-spacing: -.045em; line-height: 1.23; margin: .7rem 0 1.25rem }
+    h1 span { display: block; color: var(--green) }
+    .lede { font-size: 1.09rem; max-width: 31em; color: #344e43 }
+    .actions { margin-top: 1.55rem; gap: .85rem 1.45rem; flex-wrap: wrap }
+    .actions .primary { background: var(--green); color: white; padding: .64rem 1.2rem; border-radius: .52rem }
+    .actions .primary:hover { background: #054732 }
+    .sample {
+      padding: 1.35rem 1.65rem 1.15rem; background: var(--face); border: 1px solid var(--line);
+      border-radius: 1rem; box-shadow: 0 .85rem 2.3rem #123d2710, 0 .2rem .3rem #123d2705;
+    }
+    .chart-heading { margin-bottom: .4rem; font-weight: 700 }
+    .chart-heading span, .caption, .hint, .days, .end { font-size: .84rem; color: var(--muted); font-weight: 450 }
+    .amount { font-size: 2.05rem; letter-spacing: -.03em; font-weight: 760; line-height: 1.4 }
+    .amount small { font-size: .95rem; margin-inline-start: .3rem; font-weight: 550; letter-spacing: 0 }
+    .week { position: relative; margin-top: .95rem; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .25rem }
+    .week::before { content: ""; position: absolute; inset: 0 0 2rem; background: repeating-linear-gradient(to top, var(--line) 0 1px, transparent 1px 33.333%); pointer-events: none }
+    .days { display: grid; grid-template-rows: 7.3rem 2rem; place-items: end center; cursor: pointer; position: relative }
+    .days input { position: absolute; width: 100%; height: 100%; inset: 0; margin: 0; opacity: 0; cursor: pointer }
+    .days:focus-within { outline: 2px solid var(--green); outline-offset: 2px }
+    .days i { width: min(72%, 2.5rem); height: var(--level); background: #a5cdbc; border-radius: .3rem .3rem 0 0 }
+    .days:hover i, .days:has(:checked) i { background: var(--green) }
+    .days:has(:checked) { color: var(--green); font-weight: 750 }
+    .days:has(:checked) span { text-decoration: underline; text-underline-offset: .25em }
+    .readout { border-top: 1px dashed var(--line); margin-top: .82rem; padding-top: .78rem; font-size: .94rem }
+    .readout b { color: var(--green) }
+    .readout p { display: none }
+    .sample:has(#mon:checked) .mon, .sample:has(#tue:checked) .tue, .sample:has(#wed:checked) .wed,
+    .sample:has(#thu:checked) .thu, .sample:has(#fri:checked) .fri, .sample:has(#sat:checked) .sat,
+    .sample:has(#sun:checked) .sun { display: block }
+    .hint { margin-top: .24rem }
+    .book { border-top: 1px solid var(--line); display: grid; grid-template-columns: 14rem minmax(0, 44rem); justify-content: space-between; padding-right: 5%; gap: 3rem }
+    nav { align-self: start; position: sticky; top: 2.2rem; margin-top: 2.6rem }
+    nav p { margin: 0 0 .45rem .2rem; color: var(--muted); font-size: .84rem }
+    nav a { display: flex; align-items: baseline; text-decoration: none; gap: .8rem; padding: .62rem .25rem; border-bottom: 1px solid var(--line); font-size: .95rem; font-weight: 620 }
+    nav a span { color: var(--muted); font-size: .76rem; font-weight: 500 }
+    section { padding: 2.8rem 0 3.4rem }
+    section + section { border-top: 1px solid var(--line) }
+    h2 { font-size: clamp(1.65rem, 2.45vw, 2.07rem); line-height: 1.38; letter-spacing: -.026em; text-wrap: balance }
+    h3 { margin: 1.9rem 0 .38rem; font-size: 1.18rem; line-height: 1.55 }
+    h3::before { counter-increment: feature; content: counter(feature, decimal-leading-zero); margin-right: .58rem; font-size: .84em; color: var(--green); font-weight: 650 }
+    article { counter-reset: feature; min-width: 0 }
+    article p, article li { color: #32483e; overflow-wrap: anywhere; line-height: 1.92 }
+    article p + p, h2 + p { margin-top: .78rem }
+    article strong { color: var(--ink); font-weight: 680 }
+    .example { padding: 1.25rem 1.45rem; margin: 1.5rem 0 1rem; background: var(--tint); border-radius: .8rem }
+    .example p, .example li { font-size: .95rem }
+    .example ul { list-style: none; padding: .4rem 0 0 }
+    .example li { display: grid; grid-template-columns: 5.8rem 1fr; padding: .44rem 0; gap: .7rem }
+    .example li + li { border-top: 1px solid #bfd4c7 }
+    .example b { color: var(--green) }
+    .mix { display: grid; grid-template-columns: 8.4rem minmax(0,1fr); align-items: center; gap: 1.8rem; margin: 1.25rem 0; padding: 1.5rem; border-block: 1px solid var(--line) }
+    .pie { width: 100%; aspect-ratio: 1; border-radius: 50%; background: conic-gradient(var(--green) 0 75%, #5188b0 75% 83.3333%, #c07838 83.3333% 100%) }
+    .mix strong { font-size: 1rem }
+    .mix dl { margin: .56rem 0 0; font-size: .95rem }
+    .mix dl div { display: flex; justify-content: space-between; gap: .25rem; padding-block: .22rem }
+    .mix dd { margin: 0; font-weight: 650 }
+    .mix dt::before { display: inline-block; content: ""; width: .64rem; height: .64rem; border-radius: 50%; margin-right: .5rem; background: var(--dot) }
+    .mix figcaption { grid-column: 1/-1; margin-top: -.7rem }
+    .sources { display: flex; flex-wrap: wrap; list-style: none; padding: 0; gap: .42rem; margin: 1.1rem 0 }
+    .sources li { font-size: .87rem; background: var(--face); border: 1px solid var(--line); padding: .1rem .65rem; border-radius: .4rem }
+    .steps { padding-left: 1.55rem; margin-top: 1rem }
+    .steps li { padding-left: .25rem; margin-top: .62rem }
+    .steps li::marker { color: var(--green); font-weight: 700 }
+    code { display: block; margin-block: .75rem; padding: .72rem .88rem; background: #123b30; color: #f1fff9; border-radius: .48rem; font: .94rem/1.6 ui-monospace, monospace; overflow-wrap: anywhere }
+    .end { border-top: 1px solid var(--line); padding: 1.25rem 0 2rem; gap: 1.1rem; flex-wrap: wrap }
+    @media (max-width: 61rem) {
+      .book { grid-template-columns: 11.5rem minmax(0,1fr); padding-right: 0; gap: 2rem }
+      .mast { gap: 3%; padding-block: 3rem }
+      .sample { padding: 1.1rem }
+      h1 { font-size: 3.95vw }
+    }
+    @media (max-width: 48rem) {
+      .wrap { width: min(90%, 36rem) }
+      .head { padding-block: .9rem }
+      .brand { font-size: 1.17rem }
+      .brand small, .head a { font-size: .86rem }
+      .brand svg { width: 1.9rem; height: 1.9rem }
+      .mast, .book { display: block }
+      .mast { padding: 2.2rem 0 1.5rem }
+      h1 { font-size: clamp(1.8rem, 8.4vw, 3rem) }
+      .lede { font-size: 1rem }
+      .actions { margin-top: 1.2rem }
+      .sample { margin-top: 1.85rem }
+      .amount { font-size: 1.8rem }
+      .days { font-size: .76rem; grid-template-rows: 5.7rem 2rem }
+      .book { border: 0 }
+      nav { position: static; margin: 0; padding-block: .8rem 1.25rem; border-block: 1px solid var(--line); display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: 1rem }
+      nav p { grid-column: 1/-1; margin: 0 }
+      nav a { font-size: .89rem; gap: .42rem }
+      nav a:nth-last-child(-n+2) { border: 0 }
+      section { padding-block: 2rem }
+      h3 { font-size: 1.1rem; margin-top: 1.5rem }
+      .mix { gap: 1rem; padding: 1.25rem 0; grid-template-columns: minmax(4rem, 29%) 1fr }
+      .mix dl { font-size: .85rem }
+      .mix figcaption { margin-top: 0 }
+      .example { padding: 1rem }
+      .example li { display: block }
+      .example li b { margin-right: .6rem }
+    }
+    @media print {
+      :root { font-size: 10.5pt; background: white; print-color-adjust: exact; -webkit-print-color-adjust: exact }
+      nav, .hint, .head a, .actions, .end a { display: none }
+      .book { display: block; padding: 0 }
+      .mast, section { padding-block: 1.5rem }
+      .sample, .example, figure, li { break-inside: avoid }
+      .sample { box-shadow: none }
+      h2, h3 { break-after: avoid }
+    }
+  </style>
+</head>
+<body id="top">
+  <header class="wrap head">
+    <div class="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" aria-hidden="true">
+  <g fill="#0A392F">
+    <path d="M24.062 42.4242L25.55 11.8C26 4.7 29 3.7 34.7 7.7L48.3 17.1Q49.1 17.7 50.6 17.5Q64 15.3 77.4 17.5Q78.9 17.7 79.7 17.1L93.3 7.7C99 3.7 102 4.7 102.45 11.8L103.938 42.4242A12 12 0 0 0 83.309 43.7H44.691A12 12 0 0 0 24.062 42.4242Z"/>
+    <path stroke="#0A392F" stroke-linecap="round" stroke-width="3.65" d="M12 40.7L5 38.6M12 47.3L5 49.4M116 40.7L123 38.6M116 47.3L123 49.4"/>
+    <rect x="26.25" y="41.3" width="15.5" height="19.6" rx="7.75"/>
+    <rect x="86.25" y="41.3" width="15.5" height="19.6" rx="7.75"/>
+  </g>
+  <g fill="#FFFFFF">
+    <rect x="44.7" y="26.8" width="7.6" height="11.1" rx="3.8"/>
+    <rect x="75.7" y="26.8" width="7.6" height="11.1" rx="3.8"/>
+    <path d="M58.7 35.6C58.7 38.6 62.4 39.1 64 36.7C65.6 39.1 69.3 38.6 69.3 35.6" fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.65"/>
+  </g>
+  <path fill="#0A6147" d="M12 68.5A20.5 20.5 0 0 1 22 50.8932V53.05A12 12 0 0 0 46 53.05V49.15A12 12 0 0 0 45.9448 48H82.0552A12 12 0 0 0 82 49.15V53.05A12 12 0 0 0 106 53.05V50.8932A20.5 20.5 0 0 1 116 68.5V101.5A20.5 20.5 0 0 1 95.5 122H32.5A20.5 20.5 0 0 1 12 101.5Z"/>
+  <g fill="#FFFFFF">
+    <rect x="38" y="95" width="13" height="13.5" rx="2.25"/>
+    <rect x="57.5" y="81.5" width="13" height="27" rx="2.25"/>
+    <rect x="77" y="68" width="13" height="40.5" rx="2.25"/>
+  </g>
+</svg> 账房猫 <small>Abacat</small></div>
+    <a href="https://github.com/koven2049/abacat">GitHub 仓库 ↗</a>
+  </header>
+  <main class="wrap">
+    <div class="mast">
+      <div>
+        <p class="overline">AI 编程工具的本地用量账本</p>
+        <h1>写了一天代码，<span>AI 用量都花在哪儿？</span></h1>
+        <p class="lede">账房猫把 Codex、Claude Code 等工具的用量记在一起。哪天用得多、哪次对话最费、按模型单价算要多少钱，打开自己的看板就能查。</p>
+        <div class="actions">
+          <a class="primary" href="#start">怎么开始用</a>
+          <a href="#week">跟着一周的用量看一遍 ↓</a>
+        </div>
+      </div>
+      <figure class="sample" aria-label="一周用量示例">
+        <figcaption class="chart-heading">一周用量 <span>示例数据</span></figcaption>
+        <p class="amount">120 万<small>Token</small></p>
+        <div class="week" role="radiogroup" aria-label="选择一天查看示例">
+          <label class="days" style="--level:20.833%"><input type="radio" name="day" id="mon" aria-label="周一，10 万 Token"><i></i><span>周一</span></label>
+          <label class="days" style="--level:29.167%"><input type="radio" name="day" id="tue" aria-label="周二，14 万 Token"><i></i><span>周二</span></label>
+          <label class="days" style="--level:100%"><input type="radio" name="day" id="wed" aria-label="周三，48 万 Token" checked><i></i><span>周三</span></label>
+          <label class="days" style="--level:25%"><input type="radio" name="day" id="thu" aria-label="周四，12 万 Token"><i></i><span>周四</span></label>
+          <label class="days" style="--level:41.667%"><input type="radio" name="day" id="fri" aria-label="周五，20 万 Token"><i></i><span>周五</span></label>
+          <label class="days" style="--level:18.75%"><input type="radio" name="day" id="sat" aria-label="周六，9 万 Token"><i></i><span>周六</span></label>
+          <label class="days" style="--level:14.583%"><input type="radio" name="day" id="sun" aria-label="周日，7 万 Token"><i></i><span>周日</span></label>
+        </div>
+        <div class="readout" aria-live="polite">
+          <p class="mon"><b>周一 · 10 万</b>　和 AI 一起看老项目。</p>
+          <p class="tue"><b>周二 · 14 万</b>　改了两个页面。</p>
+          <p class="wed"><b>周三 · 48 万</b>　反复排查一次测试失败。</p>
+          <p class="thu"><b>周四 · 12 万</b>　给修好的功能补测试。</p>
+          <p class="fri"><b>周五 · 20 万</b>　请 AI 检查本周改动。</p>
+          <p class="sat"><b>周六 · 9 万</b>　整理安装说明。</p>
+          <p class="sun"><b>周日 · 7 万</b>　做了个小工具。</p>
+        </div>
+        <p class="hint">点柱子切换日期。用量和任务均为示例。</p>
+      </figure>
+    </div>
+    <div class="book">
+      <nav aria-label="产品介绍目录">
+        <p>按问题看</p>
+        <a href="#week"><span>01</span>用量看哪里</a>
+        <a href="#session"><span>02</span>哪次对话最费</a>
+        <a href="#cost"><span>03</span>费用怎么算</a>
+        <a href="#devices"><span>04</span>多台电脑和手机</a>
+        <a href="#records"><span>05</span>记录和隐私</a>
+        <a href="#start"><span>06</span>开始使用</a>
+      </nav>
+      <article>
+        <section id="week">
+          <h2>周三一天，怎么用掉了全周的四成？</h2>
+          <p>假设你周日晚上翻了翻账本。这周一共用了 120 万 Token，光周三就有 48 万。印象里那天只改了几行代码，周五检查整个项目反倒只用了 20 万。差别出在哪儿？</p>
+
+          <h3>先看看 AI 到底读了多少东西</h3>
+          <p>你看见的是自己发出去的一句话。AI 还可能读了前面的聊天记录、几个源文件，以及刚刚跑出来的一大段报错。它去查个文件、改两行代码、再跑一次测试，前面的材料可能还得带上好几遍。</p>
+          <p>这些读进去、写出来的内容都会拆成小块来计量，每一小块叫一个 Token。<strong>你打了多少字、最后改了多少行代码，都很难直接说明这次用了多少 Token。</strong> 账房猫从编程工具留下的用量记录里找这些数字，放到同一张表里。</p>
+
+          <h3>先找哪天，再找几点</h3>
+          <p>电脑上打开「用量」，选最近 7 天、30 天、90 天，或者自己圈出从接手项目到上线的那段日子。柱子表示每天用了多少 Token，折线表示从这段时间开始，估算费用一路加到了多少。一天的量很大，费用却只涨了一点？先记住这一天，后面可以查缓存和单价。</p>
+          <p>想查刚跑完的任务，选「今天」或「昨天」就能从零点按小时看。鼠标移到下午两点，柱子和折线会一起指到那个小时。展开下面的明细，还能分清两点到三点花了多少、从零点到下午三点一共花了多少。今天还没到的时间会留空。</p>
+
+          <h3>几种工具放在一起，看看谁用得多</h3>
+          <p>上午用 Codex 写代码，下午换 Claude Code 查错，晚上又在另一台电脑上继续。以前得分别翻记录，现在可以先看总量，再按设备、工具或模型往下找。账房猫能从下面这些工具的本地记录里统计用量。</p>
+          <ul class="sources" aria-label="支持的编程工具">
+            <li>Codex</li><li>Claude Code</li><li>WorkBuddy</li><li>Kimi Work / Kimi Code</li><li>Qoder</li>
+            <li>ZCode</li><li>pi</li><li>DSH</li><li>Antigravity</li><li>OpenCode</li>
+          </ul>
+          <p>看板里的 <strong>Agent 指你用的编程工具，模型指工具背后负责读写代码的 AI。</strong> 同一个工具可以换模型，同一个模型也可能在几个工具里用到。想知道最近主要在用哪个模型，直接看模型排行，省得自己把几份记录相加。</p>
+        </section>
+
+        <section id="session">
+          <h2>那天下午，究竟是哪次对话最费？</h2>
+          <p>接着看周三。你想起下午有个测试一直没通过，但记不清试了多少次。打开「会话分析」，选好日期，按「Token 最多」排一次。排在前面的是一场长对话，还是好几场差不多长的对话，一眼就能看出来。</p>
+
+          <h3>缩小范围，合计跟着变</h3>
+          <p>比如只选工作笔记本和 Claude Code。上方会告诉你符合条件的会话有几场，一共用了多少 Token、估算费用多少、从缓存读了多少、命中率多高。再选模型，合计就跟着更新。点开其中一场，看板仍然保留刚才那一组合计，方便对照。</p>
+          <p>有时你会在一场对话中途换模型。按模型筛选能找到用过它的会话，点进去看的是这场会话在所选时段里所有模型的用量。只想单独算某个模型的量，就回「用量」看模型排行。</p>
+
+          <div class="example">
+            <p><strong>同一批会话，换个排法就能回答另一个问题。</strong></p>
+            <ul>
+              <li><b>最近活动</b><span>我刚才关掉的那场对话，用了多少？</span></li>
+              <li><b>Token 最多</b><span>哪一场读写的内容最多？</span></li>
+              <li><b>费用最高</b><span>换成按量付费，哪一场估算起来最贵？</span></li>
+            </ul>
+          </div>
+
+          <h3>打开一场对话，看 AI 读了多少、写了多少</h3>
+          <p>电脑左边选会话，右边看详情。手机上点一行，详情会铺满屏幕。先看「Token 构成」这张饼图，哪块是读过又用上的内容，哪块是这次没能复用的输入，哪块是模型的输出，图下面都有具体数字。</p>
+          <p>要是周三那场对话里，绝大部分都是缓存读取，就知道总量里有许多反复用到的材料。你可以把鼠标移到扇区上看占比，用手机直接点。很窄的一小块不好点，选下方对应的那一行也行。</p>
+
+          <h3>等了半天，时间花在了哪里</h3>
+          <p>有的任务两分钟就写完了，跑测试却等了十几分钟。有计时记录时，账房猫会把模型处理和工具执行等耗时分开列。要是工具耗时占了大头，下次可以先看测试跑了多久，或者是不是一直在等人点确认。只换一个回答更快的模型，未必能解决这个问题。</p>
+          <p>一场会话里如果只有一部分操作记了时间，看板会标出覆盖不全。工具耗时还可能包括排队和等待批准的时间。用它找值得查的地方，比拿它当秒表更合适。</p>
+
+          <h3>对话越聊越长，还装得下多少内容</h3>
+          <p>模型一次能带上的材料有个上限，这块空间叫上下文。会话里累计读写了几百万 Token，和最后一次请求实际带了多少材料，是两件事。打开「上下文占用」，看的是所选时段里最近一次留有记录的请求。</p>
+          <p>知道上限时，图里会显示已用和剩余空间。只有用量记录时，就列出这个数和时间。没有可用的上下文记录时，这一项会自动收起。</p>
+        </section>
+
+        <section id="cost">
+          <h2>用量翻了几倍，费用也会跟着翻吗？</h2>
+          <p>未必。周三反复跑测试，每一轮都可能读到相同的项目说明。模型服务如果能复用之前处理过的内容，这部分就叫「缓存读取」。许多模型给它单独定价，读同样多的内容，最后算出来的金额可能差很多。</p>
+
+          <h3>用一笔小账看懂缓存命中率</h3>
+          <p>举个例子，模型这次读了 1 万 Token，其中 9,000 能直接复用，另外 1,000 没有命中缓存。模型又写出了 2,000 Token。这一笔可以拆成下面三份。</p>
+          <figure class="mix">
+            <div class="pie" aria-hidden="true"></div>
+            <div>
+              <strong>一次请求共 12,000 Token</strong>
+              <dl>
+                <div style="--dot:var(--green)"><dt>缓存读取</dt><dd>9,000</dd></div>
+                <div style="--dot:#5188b0"><dt>未命中输入</dt><dd>1,000</dd></div>
+                <div style="--dot:#c07838"><dt>输出</dt><dd>2,000</dd></div>
+              </dl>
+            </div>
+            <figcaption class="caption">示例中的绿色占整张饼图的 75%。只看输入，缓存命中率是 90%。</figcaption>
+          </figure>
+          <p><strong>命中率只看读进去的部分。</strong> 读了 10,000，复用了 9,000，就是 90%。饼图把写出来的 2,000 也算进去了，所以绿色占 9,000 ÷ 12,000，也就是 75%。下次看到两个百分比对不上，先看看它们各自拿什么当总数。</p>
+
+          <h3>比较哪个工具、哪个模型用上了缓存</h3>
+          <p>回到「用量」里的「缓存分析」，圆环显示各个模型分别读了多少缓存。比如这周一共从缓存里读了 50 万 Token，某个模型读了 20 万，它就占圆环的 40%。想知道它自己的输入里有几成能复用，再看旁边的命中率。</p>
+          <p>切换到按 Agent 看，就能比较各个工具。平时先看排在前面的几项，零散的小项归在「其他」。想找一个偶尔才用的模型，可以展开次要项。点进某个模型，还能看是哪些工具在用它，再找到相应的会话。</p>
+
+          <h3>把按量估算和每月实际扣款分开看</h3>
+          <p>假如你买了包月套餐，看到某天的费用估算超过整月订阅费，先别急着查银行卡。工具有记录金额时，账房猫会保留它。其余能找到单价的用量，按模型调用的公开费率或你设的价格折算。这个数方便你比较不同做法的成本，<strong>实际扣了多少钱，还是看服务商账单。</strong></p>
+          <p>有些工具只留下积分或请求次数，账房猫就单独列出来。会话合计的金额旁边有星号，说明还有用量没算出价格。金额是短横线，说明暂时算不出来。两种情况都不能当成免费。</p>
+
+          <h3>模型换了名字，也能给以前的记录补上价格</h3>
+          <p>比如你给常用模型起了个别名，账本认得它的用量，却找不到同名价格。去「模型价格」核对后，把别名关联到对应模型，或自己填写单价。原来的名字和用量都会保留，之后再查，仍能认出是哪一个。</p>
+          <p>如果还想补上上周的估算，确认费率后可以「重算账本」。工具已经直接报告的金额会保留。想了解具体怎么算，翻一下<a href="https://github.com/koven2049/abacat/blob/main/docs/pricing.zh.md">价格与费用说明</a>。</p>
+        </section>
+
+        <section id="devices">
+          <h2>白天用台式机，晚上换笔记本，怎么算一整天？</h2>
+          <p>只用一台电脑，账本和看板都放在这台电脑上就够了。等你想把第二台电脑的量也算进来，再挑一台经常开着的电脑运行看板，给它配好其他设备能打开的 HTTPS 网址。</p>
+
+          <h3>两台电脑各自记账，一处看合计</h3>
+          <p>在新电脑上打开随安装包附带的「连接助手」，用看板生成的一次性接入码配对。可以把还查得到的历史用量一起带过来，也可以只从今天开始。以后想分开看，在「全部设备」里选一台就行。</p>
+          <p>比如你只想知道出差那几天用了多少，选中笔记本和出差日期。想比较上月两台电脑的工作量，再切回全部设备，看每台下面列出的工具和模型。电脑名字太像，改成「书房」和「出差本」就容易认了。</p>
+
+          <h3>用手机接着看昨晚跨过零点的任务</h3>
+          <p>昨晚十一点开始跑的任务，今天凌晨两点才结束。早上打开手机看板，选「近 24 小时」，昨晚和今天凌晨的用量就能放在一张图里看。只关心今天用了多少，可以切回「今天」，从零点往后看。</p>
+          <p>手机扫电脑看板上的二维码，登录后就能用，也可以把入口加到主屏幕。选「最近 7 天」，有可比数据时就能看到这 7 天跟之前 7 天相比变了多少。想追到某一场对话，去「明细」里找会话。电脑顶栏的「手机版」也能直接试用这套布局。</p>
+
+          <h3>只看一眼用量，连网页都不用打开</h3>
+          <p>在 iPhone 或 iPad 上用 Scriptable 配对后，可以把账房猫放到主屏幕或锁屏。开启排名后，还能看到今天用量最高的工具，以及这个工具里今天用量最高的模型。小组件什么时候刷新由系统安排。刚跑完一个大任务，想马上确认数字，可以打开看板看最近一次采集时间。</p>
+          <p>准备接第二台电脑或手机时，按<a href="https://github.com/koven2049/abacat/blob/main/docs/dashboard.zh.md">看板图解</a>设置访问地址。只想装小组件，可以直接看<a href="https://github.com/koven2049/abacat/blob/main/docs/iphone-widget.zh.md">扫码安装步骤</a>。</p>
+        </section>
+
+        <section id="records">
+          <h2>能翻到多久以前？代码也会传走吗？</h2>
+
+          <h3>第一次打开，就能翻以前的账</h3>
+          <p>只要编程工具还保留着账房猫能识别的用量记录，首次采集就能从里面记账。哪怕今天才装，也有机会把上个月的用量翻出来。已经记进账本的数字，在原日志清理后仍能查到。还没采集就删掉、又没留备份的记录，就没法凭空补回来了。</p>
+          <p>如果明明用了某个工具，看板里却找不到，先打开「数据源」。那里能看到各台电脑识别了哪些工具、哪些记录没读全。常见的情况是换过系统账户，或者把工具的记录挪到了别处。可以按<a href="https://github.com/koven2049/abacat/blob/main/docs/sources.zh.md">数据源说明</a>在那台电脑上核对。</p>
+
+          <h3>同步用量，聊天和代码留在原来的电脑</h3>
+          <p>账房猫在本机读取编程工具的记录，把用量存进自己的账本。它不收集遥测数据。如果你接入另一台电脑，看板能收到设备名、工具、模型、用量和有记录的耗时等信息。原始日志、对话正文、代码、文件路径和工具执行时用的参数都留在采集端。</p>
+          <p>所以，看板能帮你找出周三下午两点那场长对话，至于当时在修哪个问题，仍要靠你回想，或者回到原来的编程工具里查看。开头那张图里的工作内容只是为了讲这个例子。</p>
+
+          <h3>想自己留底，也可以把账本备份下来</h3>
+          <p>打算换电脑，或者准备清理一批旧文件，可以先给账本做一份备份。以后要把用量接着往下记，照着<a href="https://github.com/koven2049/abacat/blob/main/docs/ledger.zh.md">备份和恢复说明</a>把账本恢复回来。需要留一份月报，也可以在终端按日期查，拿结果做自己的表格。</p>
+
+          <h3>装过一堆技能，哪些真的用过</h3>
+          <p>如果你给编程助手装了写文档、检查代码之类的技能，想清理一批又怕误删常用的，可以查<a href="https://github.com/koven2049/abacat/blob/main/docs/skills.zh.md">技能调用次数</a>。这项统计在终端里看，默认按技能名匹配已安装的技能，并把明确调用过的次数从多到少排出来。工具本身没有留下可识别记录时，账房猫也会标明统计范围。</p>
+        </section>
+
+        <section id="start">
+          <h2>先在常用的那台电脑上试一次</h2>
+          <p>macOS、Windows 和 Ubuntu 都能用。想请 Codex 或 Claude Code 帮你装，可以把<a href="https://github.com/koven2049/abacat/blob/main/docs/agent-install.zh.md">安装指南</a>交给能操作这台电脑的助手。密码由你自己在电脑上设置，不用发给助手。</p>
+          <ol class="steps">
+            <li><strong>下载并解压。</strong> 用平时写代码的系统账户，<a href="https://github.com/koven2049/abacat/archive/refs/heads/main.zip">下载账房猫 ZIP</a>，完整解压到准备长期保留的文件夹。</li>
+            <li><strong>准备运行环境。</strong> 建议安装 <a href="https://nodejs.org/zh-cn/download">Node.js 24</a>。电脑里已有 22.15 或更高版本，可以跳过。</li>
+            <li><strong>启动看板。</strong> 找到能同时看到 bin 和 dashboard 的那一层文件夹，在这里打开终端，粘贴下面这行，按回车。
+              <code>node bin/abacat.js start</code>
+            </li>
+            <li><strong>打开第一笔账。</strong> 按提示设置密码，用浏览器打开终端里显示的网址并登录。选「用量」，先看看最近 7 天。</li>
+          </ol>
+          <p>刚开始还没有记录？用常用的编程工具完成一次对话，回到看板点「立即采集」。账房猫启动时会采集一次，之后每 15 分钟自动采集。关闭终端也能继续运行。电脑重启后，再执行一次上面的命令就行，也可以设置<a href="https://github.com/koven2049/abacat/blob/main/docs/maintenance.zh.md">登录自启</a>。</p>
+          <p>找到用量最高的那天，打开「会话分析」，按「Token 最多」排一次。再换成「费用最高」看看。排在第一位的，还是同一场对话吗？</p>
+        </section>
+      </article>
+    </div>
+  </main>
+  <footer class="wrap end">
+    <span>账房猫 Abacat · MIT 开源</span>
+    <a href="#top">返回顶部 ↑</a>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN" data-initial-session="unknown" data-asset-prefix="">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta id="theme-color" name="theme-color" content="#f2f5f2">
+  <meta property="og:title" content="Abacat">
+  <meta property="og:description" content="A local dashboard for AI tool usage and estimated API costs.">
+  <meta property="og:image" content="/og.png">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon-dark.svg" type="image/svg+xml" media="(prefers-color-scheme: dark)">
+  <meta id="app-title" name="apple-mobile-web-app-title" content="Abacat">
+  <link id="app-manifest" rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+  <title>账房猫</title>
+  <!-- DASHBOARD_BOOT -->
+</head>
+<body>
+  <a class="skip-link" href="#main" data-en="Skip to content">跳到内容</a>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#usage" aria-label="账房猫用量" data-en-aria-label="Abacat usage">
+        <span id="brand-name" data-en="Abacat">账房猫</span>
+      </a>
+      <nav id="nav" aria-label="主导航" data-en-aria-label="Main navigation">
+        <a href="#usage" data-en="Usage">用量</a>
+        <a href="#sessions" data-en="Sessions">会话分析</a>
+        <a href="#prices" data-en="Prices">模型价格</a>
+        <a href="#sources" data-en="Sources">数据源</a>
+        <a href="#settings" data-en="Manage">管理</a>
+        <a href="#mobile" data-en="Mobile">手机版</a>
+      </nav>
+      <div class="topbar-actions">
+        <button id="phone-qr" class="button quiet" type="button" data-en="Scan on phone" hidden>手机扫码</button>
+        <details id="appearance" class="appearance">
+          <summary class="button quiet" aria-label="外观与语言" data-en-aria-label="Appearance and language"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3.6 9h16.8M3.6 15h16.8"/></svg><span data-en="Appearance">外观</span></summary>
+          <div class="appearance-panel">
+            <label><span data-en="Language">语言</span><select id="language"><option value="en">English</option><option value="zh-CN">简体中文</option></select></label>
+            <label><span data-en="Theme">主题</span><select id="theme"><option value="system" data-en="System">跟随系统</option><option value="light" data-en="Light">浅色</option><option value="dark" data-en="Dark">深色</option></select></label>
+          </div>
+        </details>
+        <button id="logout" class="button quiet" type="button" data-en="Sign out">退出</button>
+      </div>
+    </div>
+  </header>
+  <main id="main">
+    <p id="boot-error" class="callout" role="alert" hidden data-en="Please reload Abacat.">请重新加载账房猫。</p>
+    <section id="usage" class="page" aria-labelledby="usage-title" hidden>
+      <h1 id="usage-title" tabindex="-1" data-en="Usage">用量</h1>
+    </section>
+
+    <section id="sessions" class="page" aria-labelledby="sessions-title" hidden>
+      <h1 id="sessions-title" tabindex="-1" data-en="Session analysis">会话分析</h1>
+    </section>
+    <section id="prices" class="page" aria-labelledby="prices-title" hidden>
+      <h1 id="prices-title" tabindex="-1" data-en="Prices">模型价格</h1>
+    </section>
+    <section id="sources" class="page" aria-labelledby="sources-title" hidden>
+      <header class="page-header"><h1 id="sources-title" tabindex="-1" data-en="Sources">数据源</h1></header>
+      <div class="management-content"></div>
+    </section>
+    <section id="settings" class="page" aria-labelledby="settings-title" hidden>
+      <header class="page-header"><h1 id="settings-title" tabindex="-1" data-en="Manage">管理</h1></header>
+      <div class="management-content"></div>
+    </section>
+    <section id="mobile" class="page phone-preview-page" aria-labelledby="mobile-title" hidden>
+      <h1 id="mobile-title" class="visually-hidden" tabindex="-1" data-en="Mobile">手机版</h1>
+      <div id="mobile-preview" class="mobile-preview"></div>
+    </section>
+    <p id="app-feedback" class="toast" role="status" hidden></p>
+  </main>
+
+
+</body>
+</html>

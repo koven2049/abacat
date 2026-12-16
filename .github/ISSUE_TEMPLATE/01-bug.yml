@@ -1,0 +1,29 @@
+name: Bug report · 故障反馈
+description: Something crashed, stopped working or behaved unexpectedly. 报告崩溃、报错或异常行为。
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Report security issues privately. Remove secrets, QR codes and personal details.
+        安全漏洞请私下报告。请隐去密钥、二维码和个人信息。
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce · 复现步骤
+      description: What did you run or tap? 你运行了什么命令，或点了哪些按钮？
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual behavior · 预期和实际结果
+      description: Include only the relevant error message. 如有报错，只贴相关的几行。
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment · 运行环境
+      description: Abacat version, OS and browser or Node.js version. 账房猫版本、系统、浏览器或 Node.js 版本。

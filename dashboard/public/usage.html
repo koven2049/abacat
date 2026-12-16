@@ -1,0 +1,146 @@
+    <div id="usage-dashboard">
+      <header class="page-header usage-heading">
+        <div>
+          <h1 id="usage-title" tabindex="-1" data-en="Usage">用量</h1>
+          <p id="usage-as-of" class="muted usage-as-of" hidden></p>
+        </div>
+        <div class="date-stepper" role="group" aria-label="浏览日期" data-en-aria-label="Browse dates">
+          <button id="date-previous" class="button arrow previous" type="button" aria-label="上一时段" data-en-aria-label="Previous period" title="上一时段" disabled><span aria-hidden="true"></span></button>
+          <span id="usage-period" aria-live="polite"></span>
+          <button id="date-next" class="button arrow" type="button" aria-label="下一时段" data-en-aria-label="Next period" title="下一时段" disabled><span aria-hidden="true"></span></button>
+        </div>
+      </header>
+      <div class="usage-filters">
+        <div class="date-presets" role="group" aria-label="时间范围" data-en-aria-label="Date range">
+          <button class="button" type="button" data-preset="today" aria-pressed="false" data-en="Today">今天</button>
+          <button class="button" type="button" data-preset="yesterday" aria-pressed="false" data-en="Yesterday">昨天</button>
+          <button class="button" type="button" data-preset="7d" aria-pressed="true" data-en="Last 7 days">最近 7 天</button>
+          <button class="button" type="button" data-preset="30d" aria-pressed="false" data-en="Last 30 days">最近 30 天</button>
+          <button class="button" type="button" data-preset="90d" aria-pressed="false" data-en="Last 90 days">最近 90 天</button>
+          <button id="date-custom" class="button" type="button" aria-expanded="false" aria-controls="custom-dates" disabled data-en="Custom">自定义</button>
+        </div>
+        <label class="device-filter">
+          <span class="visually-hidden" data-en="Filter devices">筛选设备</span>
+          <select id="usage-device" disabled><option value="" data-en="All devices">全部设备</option></select>
+        </label>
+      </div>
+      <div class="usage-actions">
+        <p id="usage-timezone" class="muted" hidden></p>
+        <div class="toolbar">
+          <button id="refresh-usage" class="button" type="button" data-en="Refresh">刷新</button>
+          <button id="collect-now" class="button" type="button" data-en="Collect now">立即采集</button>
+          <button id="add-device" class="button" type="button" data-en="Add device">添加设备</button>
+        </div>
+      </div>
+      <form id="custom-dates" class="custom-dates" hidden>
+        <label><span data-en="Start date">开始日期</span><input id="usage-date" type="date" min="0001-01-01" required></label>
+        <label><span data-en="End date">结束日期</span><input id="usage-date-end" type="date" min="0001-01-01" required></label>
+        <button class="button primary" type="submit" data-en="Apply">应用</button>
+        <p id="custom-date-error" class="field-error" role="alert" hidden></p>
+      </form>
+      <p id="usage-loading" class="muted" role="status" hidden data-en="Loading usage…">正在加载用量…</p>
+      <div id="usage-error" class="callout" hidden>
+        <p role="alert"></p>
+        <button id="usage-retry" class="button" type="button" data-en="Retry">重试</button>
+      </div>
+      <div id="usage-data" hidden>
+        <div class="usage-overview">
+          <section class="usage-summary" aria-labelledby="summary-title">
+            <h2 id="summary-title" data-en="Usage summary">用量摘要</h2>
+            <dl class="totals">
+              <div><dt><span class="metric-swatch cost-swatch"></span><span data-en="API-equivalent estimate">API 等价估算</span> <small>USD</small></dt><dd id="total-cost"></dd></div>
+              <div><dt><span class="metric-swatch token-swatch"></span><span data-en="Total tokens">总 Token</span></dt><dd id="total-tokens"></dd></div>
+            </dl>
+            <dl id="usage-averages" class="usage-averages" hidden>
+              <div><dt data-en="Daily avg. estimate">日均估算</dt><dd id="average-cost"></dd></div>
+              <div><dt data-en="Daily avg. tokens">日均 Token</dt><dd id="average-tokens"></dd></div>
+            </dl>
+            <div id="usage-cache"></div>
+          </section>
+          <div class="usage-timeline">
+            <p id="daily-chart-help" class="visually-hidden" data-en="Use the arrow keys to browse dates, or open the daily breakdown.">用左右方向键查看不同日期，或展开每日明细。</p>
+            <figure class="usage-plot cost-plot">
+              <figcaption class="plot-heading">
+                <h2 id="cost-chart-title" data-en="Cumulative estimate">累计估算</h2>
+                <span id="cost-chart-value" class="plot-value"></span>
+              </figcaption>
+              <div class="plot-body">
+                <canvas id="cost-chart" role="img" aria-labelledby="cost-chart-title" aria-describedby="daily-chart-help" tabindex="0"></canvas>
+                <p id="cost-chart-empty" class="plot-empty" hidden data-en="No cost data">暂无费用数据</p>
+              </div>
+            </figure>
+            <figure class="usage-plot token-plot">
+              <figcaption class="plot-heading">
+                <h2 id="token-chart-title" data-en="Daily tokens">每日 Token</h2>
+                <span id="token-chart-value" class="plot-value"></span>
+              </figcaption>
+              <div class="plot-body">
+                <canvas id="token-chart" role="img" aria-labelledby="token-chart-title" aria-describedby="daily-chart-help" tabindex="0"></canvas>
+                <p id="token-chart-empty" class="plot-empty" hidden data-en="No token data">暂无 Token 数据</p>
+              </div>
+            </figure>
+            <p id="chart-error" class="muted" role="status" hidden data-en="Charts are unavailable. See the daily breakdown.">图表暂不可用，请查看每日明细。</p>
+            <p id="chart-announcement" class="visually-hidden" role="status"></p>
+            <details id="daily-details" class="daily-details">
+              <summary id="daily-label" data-en="Daily breakdown">每日明细</summary>
+              <div class="table-scroll" role="group" tabindex="0" aria-labelledby="daily-label">
+                <table class="daily-table">
+                  <thead><tr><th id="breakdown-period" scope="col" data-en="Date">日期</th><th scope="col">Token</th><th scope="col" data-en="Est. USD">估算 USD</th><th scope="col" data-en="Cum. USD">累计 USD</th></tr></thead>
+                  <tbody id="daily-rows"></tbody>
+                </table>
+              </div>
+            </details>
+          </div>
+        </div>
+        <div id="usage-cache-analysis"></div>
+        <div id="usage-breakdown" class="usage-breakdown">
+          <section id="device-comparison" class="breakdown-panel" aria-labelledby="device-comparison-title">
+            <h2 id="device-comparison-title" data-en="Tokens by device">设备 Token 对比</h2>
+            <ul id="device-rank" class="rank-list token-rank"></ul>
+            <details id="device-rank-more" class="rank-more" hidden>
+              <summary id="device-rank-summary"></summary>
+              <ul id="device-rank-rest" class="rank-list token-rank"></ul>
+            </details>
+          </section>
+          <section id="tool-comparison" class="breakdown-panel" aria-labelledby="tool-comparison-title">
+            <h2 id="tool-comparison-title" data-en="Tokens by agent">Agent Token 用量</h2>
+            <ul id="tool-rank" class="rank-list token-rank"></ul>
+            <details id="tool-rank-more" class="rank-more" hidden>
+              <summary id="tool-rank-summary"></summary>
+              <ul id="tool-rank-rest" class="rank-list token-rank"></ul>
+            </details>
+          </section>
+          <section id="model-comparison" class="breakdown-panel" aria-labelledby="model-comparison-title">
+            <h2 id="model-comparison-title" data-en="Tokens by model">模型 Token 用量</h2>
+            <p id="model-coverage" class="rank-note muted" hidden></p>
+            <ul id="model-rank" class="rank-list token-rank"></ul>
+            <details id="model-rank-more" class="rank-more" hidden>
+              <summary id="model-rank-summary"></summary>
+              <ul id="model-rank-rest" class="rank-list token-rank"></ul>
+            </details>
+          </section>
+        </div>
+        <h2 id="source-list-title" class="source-list-title" data-en="Device breakdown">设备明细</h2>
+        <div id="source-list" class="sources"></div>
+        <div id="no-sources" class="empty" hidden>
+          <p id="usage-empty-message"></p>
+          <div id="empty-commands" class="command-list"></div>
+        </div>
+        <details id="hidden-devices" class="hidden-devices" hidden>
+          <summary><span class="summary-text" data-en="Hidden devices">隐藏设备</span> <span id="hidden-count"></span></summary>
+          <ul id="hidden-list"></ul>
+        </details>
+      </div>
+    </div>
+  <dialog id="device-dialog" aria-labelledby="device-dialog-title">
+    <form id="device-form">
+      <h2 id="device-dialog-title" data-en="Rename device">重命名设备</h2>
+      <label for="device-name" data-en="Device name">设备名称</label>
+      <input id="device-name" name="name" maxlength="80" required autofocus>
+      <p class="field-error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button class="button cancel" type="button" data-en="Cancel">取消</button>
+        <button class="button primary" type="submit" data-en="Save">保存</button>
+      </div>
+    </form>
+  </dialog>

@@ -1,0 +1,596 @@
+"use strict";
+
+const fs = require("node:fs");
+const http = require("node:http");
+const path = require("node:path");
+const { createHash } = require("node:crypto");
+const { brotliCompressSync, constants, gzipSync } = require("node:zlib");
+const { fileJSON } = require("../lib/file-json.js");
+const { createAuth, validFetchSite } = require("./auth.js");
+const { createCollection } = require("./collection.js");
+const { localDay, readUsage, readSourceDirectory, usagePeriod } = require("./data.js");
+const { createDeviceSync } = require("./device-sync.js");
+const { claimPath, createEnrollment, enrollmentPath } = require("./enrollment.js");
+const { isRequestId, uniqueName } = require("./link-policy.js");
+const prices = require("./prices.js");
+const { createSourceChecks } = require("./source-checks.js");
+const { HttpError, acceptsEncoding, acceptsGzip, fail, json, parseObject, readBody, startRequest, writeJSON } = require("./http.js");
+const { createMobileLinks, WIDGET_FILENAME } = require("./mobile-link.js");
+const { accessLimiter, openTokens } = require("./tokens.js");
+const { createReceiverHandler, isSnapshotPath, readIncoming } = require("./transfer.js");
+const { createWidget } = require("./widgets/api.js");
+const { widgetFile } = require("./widgets/iphone/widget-setup.mjs");
+
+const publicDir = path.join(__dirname, "public");
+const pwa = require("./pwa.js");
+const js = "text/javascript; charset=utf-8";
+const managementScripts = ["core-ui.mjs", "core-controls.mjs", "management.js", "app-actions.js", "app.js"];
+const assets = {
+  ...pwa.assets,
+  // Keep browser imports and Scriptable downloads independent of the source layout.
+  "/iphone-widget.txt": ["text/plain; charset=utf-8", "../widgets/iphone/iphone-widget.txt"],
+  "/widget-setup.mjs": [js, "../widgets/iphone/widget-setup.mjs"],
+  "/mobile-link.css": ["text/css; charset=utf-8", "mobile-link.css"],
+  "/mobile-link.mjs": [js, "mobile-link.mjs"],
+  "/mobile.css": ["text/css; charset=utf-8", "core.css", "mobile.css", "mobile-chart.css", "session.css", "cache.css"],
+  "/mobile-preview.css": ["text/css; charset=utf-8", "mobile.css", "mobile-chart.css"],
+  "/desktop-sessions.mjs": [js, "desktop-sessions.mjs"],
+  "/desktop-cache.mjs": [js, "cache-view.mjs", "desktop-cache.mjs"],
+  "/cache-view.mjs": [js, "cache-view.mjs"],
+  "/session-format.mjs": [js, "session-format.mjs"],
+  "/session-view.mjs": [js, "session-view.mjs"],
+  "/session.css": ["text/css; charset=utf-8", "session.css"],
+  "/mobile.js": [js, "core-ui.mjs", "core-controls.mjs", "mobile-view.mjs", "mobile.js"],
+  "/mobile-view.mjs": [js, "mobile-view.mjs"],
+  "/mobile-usage.mjs": [js, "mobile-usage.mjs"],
+  "/mobile-chart.mjs": [js, "mobile-chart.mjs"],
+  "/usage-math.mjs": [js, "usage-math.mjs"],
+  "/usage-days.mjs": [js, "usage-days.mjs"],
+  "/styles.css": ["text/css; charset=utf-8", "core.css", "styles.css", "usage.css", "prices.css", "session.css", "cache.css"],
+  "/usage.css": ["text/css; charset=utf-8", "core.css", "styles.css", "usage.css", "session.css", "cache.css"],
+  "/prices.css": ["text/css; charset=utf-8", "core.css", "styles.css", "prices.css"],
+  "/signin.css": ["text/css; charset=utf-8", "core.css", "signin.css"],
+  "/app.js": ["text/javascript; charset=utf-8", "core-ui.mjs", "usage-start.js"],
+  "/usage-app.js": ["text/javascript; charset=utf-8", "core-ui.mjs", "core-controls.mjs", "usage-days.mjs", "usage-view.mjs", "app.js"],
+  "/shell.js": [js, "core-ui.mjs", "core-controls.mjs", "app.js"],
+  "/prices-entry.js": ["text/javascript; charset=utf-8", "core-ui.mjs", "core-controls.mjs", "prices-view.mjs", "app.js"],
+  "/usage-view.js": ["text/javascript; charset=utf-8", "usage-days.mjs", "usage-view.mjs"],
+  "/prices-view.js": ["text/javascript; charset=utf-8", "prices-view.mjs"],
+  "/price-dialogs.mjs": ["text/javascript; charset=utf-8", "price-dialogs.mjs"],
+  "/signin.js": ["text/javascript; charset=utf-8", "core-ui.mjs", "core-controls.mjs", "signin.js"],
+  "/api-guide.js": [js, "api-guide.js"],
+  "/management.js": ["text/javascript; charset=utf-8", "management.js"],
+  "/source-controls.js": ["text/javascript; charset=utf-8", "source-controls.js"],
+  "/management.css": ["text/css; charset=utf-8", "management.css", "source-controls.css", "api-guide.css"],
+  "/operations.js": ["text/javascript; charset=utf-8", "operations.js"],
+  "/manage-entry.js": [js, ...managementScripts],
+  "/sources-entry.js": [js, ...managementScripts, "source-controls.js"],
+  "/manage-entry.css": ["text/css; charset=utf-8", "core.css", "styles.css",
+    "management.css", "source-controls.css", "api-guide.css"],
+  "/app-actions.js": ["text/javascript; charset=utf-8", "app-actions.js"],
+  "/device-actions.js": ["text/javascript; charset=utf-8", "device-actions.js"],
+  "/favicon.svg": ["image/svg+xml", "favicon.svg"],
+  "/favicon-dark.svg": ["image/svg+xml", "favicon-dark.svg"],
+  "/og.png": ["image/png", "og.png"],
+};
+const entryAssets = new Set(["/mobile.js", "/manage-entry.js", "/sources-entry.js", "/manage-entry.css",
+  "/app.js", "/shell.js", "/prices-entry.js", "/signin.js", "/usage.css", "/prices.css", "/signin.css"]);
+const securityHeaders = {
+  "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; " +
+    "img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+  "Referrer-Policy": "same-origin",
+  "X-Content-Type-Options": "nosniff",
+};
+const hsts = "max-age=86400";
+const prefix = "/api/v1";
+
+function countsRequested(params) {
+  if (!params.has("cache")) return false;
+  if (params.getAll("cache").length !== 1 || params.get("cache") !== "counts") {
+    throw new HttpError(400, "Expected cache=counts.");
+  }
+  return true;
+}
+
+// Project only the wire response. Remote snapshots and cached reports retain
+// their original fields, including savings for clients that request them.
+function countsReplacer(key, value) {
+  if (key !== "cache" || typeof value?.input !== "number" ||
+      typeof value.read !== "number" || typeof value.write !== "number") return value;
+  const { input, read, write } = value;
+  return { input, read, write };
+}
+const externalScopes = new Map([["usage", "usage:read"], ["prices", "prices:read"], ["sources", "sources:read"]]);
+
+function requestPath(url) {
+  if (!url?.startsWith("/") || url.startsWith("//") || url.includes("\\")) {
+    throw new HttpError(400, "请求地址无效。");
+  }
+  return new URL(url, "http://127.0.0.1");
+}
+
+function pathPart(value) {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    throw new HttpError(400, "请求地址无效。");
+  }
+}
+
+async function readObject(req) {
+  return parseObject(await readBody(req, 12 * 1024));
+}
+
+function prepareAsset(body, type, brotliQuality = 9) {
+  if (type === "image/png") return { body, type };
+  return { body, type, gzip: gzipSync(body), br: brotliCompressSync(body, {
+    params: { [constants.BROTLI_PARAM_QUALITY]: brotliQuality, [constants.BROTLI_PARAM_MODE]: constants.BROTLI_MODE_TEXT },
+  }) };
+}
+
+function assetContents(parts) {
+  const files = parts.map((part) => fs.readFileSync(path.join(publicDir, part), "utf8"));
+  if (parts.includes("prices-view.mjs")) {
+    const markup = fs.readFileSync(path.join(publicDir, "prices.html"), "utf8");
+    files.unshift("const pricesMarkup = " + JSON.stringify(markup) + ";");
+  }
+  const source = files.join("\n");
+  if (!parts[0].endsWith(".css")) return Buffer.from(source);
+  // Trim declaration separators without changing quoted text or selector spacing.
+  return Buffer.from(source.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\s*([;{}])\s*|(:)\s+/g,
+    (match, separator, colon) => separator || colon || match));
+}
+
+function readDeviceSettings(file) {
+  try {
+    const prefs = fileJSON(file, {});
+    if (!prefs || typeof prefs !== "object" || Array.isArray(prefs)) throw Error("Invalid device settings");
+    return prefs;
+  } catch {
+    throw new HttpError(503, "Check devices.json in the dashboard state directory.", "DEVICE_SETTINGS_INVALID");
+  }
+}
+
+function setDevice(file, id, change) {
+  if (!/^[\w.@:-]{1,160}$/.test(id) || ["__proto__", "constructor", "prototype"].includes(id)) {
+    throw new HttpError(400, "机器标识无效。");
+  }
+  const settings = { ...readDeviceSettings(file) };
+  const current = Object.hasOwn(settings, id) ? settings[id] : {};
+  const { name, hidden } = change;
+  if ((name === undefined && hidden === undefined) ||
+      (name !== undefined && (typeof name !== "string" || name.length > 80 ||
+        /[\u0000-\u001f\u007f]/.test(name))) ||
+      (hidden !== undefined && typeof hidden !== "boolean")) {
+    throw new HttpError(400, "请填写有效的机器名称或显示状态。");
+  }
+  const next = { ...current };
+  if (name !== undefined) next.name = name.trim();
+  if (hidden !== undefined) next.hidden = hidden;
+  settings[id] = next;
+  writeJSON(file, settings);
+  return next;
+}
+
+// Installers can check every bundled asset before opening a database or a socket.
+function prepareDashboard() {
+  const assetHash = createHash("sha256");
+  const bootstrap = fs.readFileSync(path.join(publicDir, "boot.js"), "utf8");
+  const bootstrapHash = createHash("sha256").update(bootstrap).digest("base64");
+  const activeCsp = securityHeaders["Content-Security-Policy"]
+    .replace("script-src 'self'", `script-src 'self' 'sha256-${bootstrapHash}'`);
+  const entries = Object.entries(assets).flatMap(([key, [type, ...parts]]) => {
+    if (key === "/og.png" && !fs.existsSync(path.join(publicDir, parts[0]))) return [];
+    if (entryAssets.has(key) && type === js) parts.push("register-sw.js");
+    const body = type === "image/png" ? fs.readFileSync(path.join(publicDir, parts[0])) : assetContents(parts);
+    assetHash.update(key).update(body);
+    return [[key, prepareAsset(body, type, entryAssets.has(key) ? 11 : 9)]];
+  });
+  // The public proxy can extend cache lifetimes for static files.
+  const assetPrefix = `/assets/${assetHash.digest("hex").slice(0, 16)}`;
+  const files = Object.fromEntries([
+    ...entries,
+    ...entries.map(([key, asset]) => [assetPrefix + key, asset]),
+  ]);
+  pwa.install(files, assetPrefix, prepareAsset);
+  const readTemplate = (file) => entries.reduce(
+    (html, [key]) => html.replaceAll(`"${key}"`, `"${assetPrefix}${key}"`),
+    fs.readFileSync(path.join(publicDir, file), "utf8"),
+  );
+  const dashboard = readTemplate("index.html")
+    .replace('data-asset-prefix=""', `data-asset-prefix="${assetPrefix}"`)
+    .replace("<!-- DASHBOARD_BOOT -->", () => `<script>${bootstrap}</script>`);
+  const signin = readTemplate("signin.html");
+  const landing = Object.fromEntries(["active", "anonymous", "setup"].map((state) => {
+    const template = state === "active" ? dashboard : signin;
+    const html = template.replace('data-initial-session="unknown"', 'data-initial-session="' + state + '"');
+    return [state, prepareAsset(Buffer.from(html), "text/html; charset=utf-8", 11)];
+  }));
+  return { files, assetPrefix, landing, activeCsp };
+}
+
+function createServer({ dataDir, origin, revision = null, trustedProxy = false, enableExternalApi = false,
+  autoRefreshSeconds = 0, staleAfterSeconds, collection = createCollection() }) {
+  const { files, assetPrefix, landing, activeCsp } = prepareDashboard();
+  const auth = createAuth({ dataDir, origin, trustedProxy });
+  const settings = path.join(dataDir, "devices.json");
+  const deviceSync = createDeviceSync({ dataDir, origin, staleAfterSeconds, readPrefs: () => readDeviceSettings(settings) });
+  const sourceChecks = createSourceChecks(dataDir);
+  const enrollment = createEnrollment(dataDir, {
+    chooseName(id, manual, proposed) {
+      const { devices } = deviceSync.list();
+      const current = readDeviceSettings(settings)[id]?.name;
+      const existing = devices.filter((device) => device.id !== id).map((device) => device.name);
+      return uniqueName(manual || current || proposed, existing);
+    },
+    saveName: (id, name) => setDevice(settings, id, { name }),
+  });
+  const receiver = createReceiverHandler({ dataDir, origin, trustedProxy });
+  const externalLimit = accessLimiter();
+  const invalidExternalLimit = accessLimiter();
+  const mobileLinkLimit = accessLimiter();
+  let widget;
+  let mobileLinks;
+  let tokenStore;
+  const tokens = () => (tokenStore ??= openTokens(dataDir, enableExternalApi));
+  const externalEnabled = () => tokenStore || fs.existsSync(path.join(dataDir, "api-tokens.sqlite3"))
+    ? tokens().isEnabled() : enableExternalApi;
+  const server = http.createServer({ requestTimeout: 15_000, headersTimeout: 10_000 }, (req, res) => {
+    const context = startRequest(req, res);
+    handle(req, res, context).catch((error) => fail(res, error));
+  });
+  server.once("close", () => {
+    deviceSync.close();
+    collection.close();
+    sourceChecks.close();
+    enrollment.clear();
+    widget?.close();
+    auth.close();
+    tokenStore?.close();
+  });
+
+  function usageOptions() {
+    return {
+      prefs: readDeviceSettings(settings),
+      incoming: (range) => readIncoming(dataDir, range),
+      autoRefreshSeconds,
+      staleAfterSeconds,
+    };
+  }
+
+  function readers(name, url, panel = false, external = false) {
+    if (name === "prices") {
+      return prices.listPrices({
+        review: external ? undefined : url.searchParams.get("review"),
+        q: url.searchParams.get("q") ?? "",
+        limit: url.searchParams.get("limit") ?? undefined,
+        offset: url.searchParams.get("offset") ?? undefined,
+      });
+    }
+    const params = url.searchParams;
+    const options = { ...usageOptions(), external };
+    if (name === "sources") return readSourceDirectory({ ...options, lookup: sourceChecks.lookup });
+    options.cacheCountsOnly = panel || (!external && params.get("format") === "mobile" && countsRequested(params));
+    const selectors = ["date", "preset", "from", "to"];
+    if (!external && !panel) {
+      options.mobile = params.get("format") === "mobile";
+      options.hourly = params.get("hourly") === "1";
+      if ((options.mobile && selectors.some(key => params.has(key))) ||
+          (params.has("hourly") && (!options.hourly || params.getAll("hourly").length > 1))) {
+        throw new HttpError(400, "请选择有效的日期。");
+      }
+    }
+    if (selectors.some((key) => params.getAll(key).length > 1)) {
+      throw new HttpError(400, "请选择有效的日期。");
+    }
+    try {
+      for (const key of selectors) if (params.has(key)) options[key] = params.get(key);
+      if (panel) {
+        options.panel = true;
+        if (options.date !== undefined) throw new RangeError("Use a date range for a usage panel.");
+        if (options.preset === undefined && options.from === undefined && options.to === undefined) {
+          options.preset = "7d";
+        }
+      }
+      return readUsage(options);
+    } catch (error) {
+      if (error instanceof RangeError) throw new HttpError(400, "请选择有效的日期。");
+      throw error;
+    }
+  }
+
+  function refreshWithReprice(status = prices.refreshStatus()) {
+    let repriceNeeded = null;
+    try {
+      repriceNeeded = prices.repriceNeeded();
+    } catch (error) {
+      if (error.code !== "PRICE_CACHE_INVALID" && error.code !== "LEDGER_UNAVAILABLE") throw error;
+    }
+    return { ...status, repriceNeeded };
+  }
+
+  async function handle(req, res, context) {
+    const url = requestPath(req.url);
+    const pathname = url.pathname;
+    const method = req.method;
+    const shortLink = req.url.startsWith("/m/") || pathname.startsWith("/m/");
+    if (shortLink) context.path = "/m/:id";
+    const transport = auth.transport(req);
+    if (!transport) throw new HttpError(403, "请通过配置的看板地址访问。");
+    context.transport = transport.secure ? "https" : "loopback";
+    for (const [name, value] of Object.entries(securityHeaders)) res.setHeader(name, value);
+    if (transport.secure) res.setHeader("Strict-Transport-Security", hsts);
+    if ((method === "GET" || method === "HEAD") && shortLink) {
+      res.setHeader("Cache-Control", "private, no-store");
+      res.setHeader("Referrer-Policy", "no-referrer");
+      const scriptDownload = pathname.endsWith("/" + WIDGET_FILENAME);
+      const { origin: sourceOrigin } = req.headers;
+      const crossOrigin = (sourceOrigin !== undefined && sourceOrigin !== transport.origin) ||
+        !validFetchSite(req);
+      if (!transport.secure || req.url !== pathname || !mobileLinks?.valid(pathname) ||
+          (scriptDownload && crossOrigin)) {
+        res.writeHead(410, { "Content-Type": "text/plain; charset=utf-8" });
+        res.end("二维码已过期，请在看板重新生成。\nThis QR code has expired. Generate a new one in the dashboard.");
+        return;
+      }
+      if (scriptDownload) {
+        const template = files["/iphone-widget.txt"].body.toString("utf8");
+        const body = JSON.stringify(widgetFile(template, transport.origin));
+        res.writeHead(200, {
+          "Content-Type": "application/octet-stream",
+          "Content-Disposition": 'attachment; filename="' + WIDGET_FILENAME + '"',
+          "Content-Length": Buffer.byteLength(body),
+          "Cross-Origin-Resource-Policy": "same-origin",
+        });
+        res.end(method === "HEAD" ? undefined : body);
+        return;
+      }
+      res.writeHead(302, { Location: "/#mobile" });
+      res.end();
+      return;
+    }
+    if (method === "GET" && pathname === "/health") {
+      context.path = "/health";
+      const canSeeRevision = !transport.secure || auth.authenticated(req);
+      return json(res, 200, { ok: true, ...(canSeeRevision ? { revision } : {}) });
+    }
+
+    // Open PWAs can first load widget setup after a deployment. Its template fetch rejects redirects.
+    const staleWidget = !Object.hasOwn(files, pathname) &&
+      /^\/assets\/[a-f0-9]{16}(\/(?:widget-setup\.mjs|iphone-widget\.txt))$/.exec(pathname)?.[1];
+    if ((method === "GET" || method === "HEAD") && (pathname === "/" || staleWidget || Object.hasOwn(files, pathname))) {
+      const entrypoint = pathname === "/";
+      context.path = entrypoint ? "/" : "/assets";
+      const active = entrypoint && auth.authenticated(req);
+      if (active) res.setHeader("Content-Security-Policy", activeCsp);
+      const file = entrypoint
+        ? landing[active ? "active" : auth.setupRequired() ? "setup" : "anonymous"]
+        : files[staleWidget || pathname];
+      const accept = req.headers["accept-encoding"];
+      const encoding = file.br && acceptsEncoding(accept, "br") ? "br"
+        : file.gzip && acceptsGzip(accept) ? "gzip" : null;
+      const body = file[encoding] ?? file.body;
+      res.writeHead(200, {
+        "Content-Type": file.type,
+        "Cache-Control": entrypoint || staleWidget || pathname === "/sw.js" ? "private, no-store"
+          : pathname.startsWith(assetPrefix + "/") ? "public, max-age=31536000, immutable" : "no-cache",
+        Vary: "Accept-Encoding", "Content-Length": body.length,
+        ...(encoding ? { "Content-Encoding": encoding } : {}),
+      });
+      res.end(method === "HEAD" ? undefined : body);
+      return;
+    }
+    if (["PUT", "PATCH"].includes(method) && isSnapshotPath(pathname)) {
+      context.path = "/api/v1/ledgers/:id/daily-snapshot";
+      return receiver(req, res);
+    }
+    if (method === "POST" && pathname === claimPath) {
+      context.path = claimPath;
+      if (!transport.secure || !validFetchSite(req) ||
+          (req.headers.origin !== undefined && req.headers.origin !== transport.origin)) {
+        throw new HttpError(403, "Device enrollment requires the configured HTTPS origin.");
+      }
+      if (req.url !== pathname) throw new HttpError(400, "Unexpected enrollment parameters.");
+      const grant = enrollment.authorize(req.headers.authorization, transport.client);
+      return json(res, 200, enrollment.claim(grant, await readObject(req)));
+    }
+    const widgetRoute = pathname.match(/^\/api\/v1\/widget\/(pairing|claim|today)$/);
+    if (widgetRoute) {
+      context.path = pathname;
+      if (!transport.secure || (method !== "GET" && !validFetchSite(req)) ||
+          (req.headers.origin !== undefined && req.headers.origin !== transport.origin)) {
+        throw new HttpError(403, "Use the configured dashboard HTTPS origin.");
+      }
+      if (req.url !== pathname) throw new HttpError(400, "Unexpected widget parameters.");
+      widget ??= createWidget(dataDir, auth);
+      return json(res, 200, await widget.handle(widgetRoute[1], req, transport,
+        (options) => readUsage({ ...usageOptions(), ...options })));
+    }
+    if (pathname.startsWith(prefix + "/ext/")) {
+      const name = pathname.slice((prefix + "/ext/").length);
+      const scope = externalScopes.get(name);
+      if (!scope || method !== "GET" || !externalEnabled()) throw new HttpError(404, "找不到该接口。");
+      context.path = prefix + "/ext/" + name;
+      if (req.headers.origin && req.headers.origin !== transport.origin) {
+        throw new HttpError(403, "Use the configured dashboard origin.");
+      }
+      const token = tokens().verify(req.headers.authorization);
+      if (!token) {
+        invalidExternalLimit(transport.client, 20);
+        res.setHeader("WWW-Authenticate", "Bearer");
+        throw new HttpError(401, "A valid API token is required.");
+      }
+      context.tokenId = token.id;
+      externalLimit(token.id, 60);
+      if (!token.scopes.includes(scope)) throw new HttpError(403, "The API token does not have the required scope.");
+      return json(res, 200, readers(name, url, false, true), req.headers["accept-encoding"] ?? "");
+    }
+    if (method === "GET" && pathname === prefix + "/session") {
+      context.path = pathname;
+      const authenticated = auth.authenticated(req);
+      return json(res, 200, { authenticated, setupRequired: !authenticated && auth.setupRequired() });
+    }
+    if (!["GET", "HEAD"].includes(method) && !auth.acceptsMutation(req)) {
+      throw new HttpError(403, "请从看板页面发起操作。");
+    }
+    if (method === "POST" && pathname === prefix + "/login") {
+      context.path = pathname;
+      const { password } = await readObject(req);
+      if (!await auth.login(req, res, password)) throw new HttpError(401, "密码不正确。");
+      return json(res, 200, { authenticated: true });
+    }
+    if (!auth.authenticated(req)) throw new HttpError(401, "请先登录。");
+    if (method === "POST" && pathname === prefix + "/mobile-link") {
+      context.path = pathname;
+      if (!transport.secure || req.url !== pathname || req.headers.authorization !== undefined) {
+        throw new HttpError(403, "Use the dashboard HTTPS session.");
+      }
+      mobileLinkLimit(transport.client, 12);
+      mobileLinks ??= createMobileLinks();
+      return json(res, 200, mobileLinks.issuePair(transport.origin), req.headers["accept-encoding"] ?? "");
+    }
+
+    if (method === "POST" && [prefix + "/logout", prefix + "/sessions/revoke"].includes(pathname)) {
+      context.path = pathname;
+      const all = pathname.endsWith("/revoke");
+      auth.logout(req, res, { all });
+      if (all) enrollment.clear();
+      return json(res, 200, { authenticated: false });
+    }
+    const sourceAction = pathname.match(/^\/api\/v1\/sources\/(scan|test|config)$/)?.[1];
+    if (sourceAction && method === (sourceAction === "config" ? "PUT" : "POST")) {
+      context.path = pathname;
+      const check = await sourceChecks.request(sourceAction, await readObject(req));
+      return json(res, 200, check ?? readers("sources", url), req.headers["accept-encoding"] ?? "");
+    }
+    if (method === "GET" && (pathname === prefix + "/usage/sessions" || pathname === prefix + "/usage/cache")) {
+      context.path = pathname;
+      const { readSessions, readCache } = require("./sessions.js");
+      const params = url.searchParams;
+      const cacheCountsOnly = countsRequested(params);
+      if (cacheCountsOnly) params.delete("cache");
+      const options = { ...usageOptions(), cacheCountsOnly };
+      const read = pathname.endsWith("/cache") ? readCache : readSessions;
+      let result;
+      if (read === readSessions && params.size === 1 && params.get("preset") === "7d") {
+        const now = Date.now();
+        const { from, to } = usagePeriod({ preset: "7d" }, localDay(new Date(now)));
+        result = readSessions(new URLSearchParams({ from, to }), { ...options, now, includeScope: true });
+      } else result = read(params, options);
+      return json(res, 200, result, req.headers["accept-encoding"] ?? "",
+        { replacer: cacheCountsOnly ? countsReplacer : undefined });
+    }
+    const reader = pathname.slice(prefix.length + 1);
+    if (method === "GET" && pathname.startsWith(prefix + "/") && externalScopes.has(reader)) {
+      context.path = pathname;
+      const format = reader === "usage" && url.searchParams.get("format");
+      const panel = format === "panel";
+      let result = readers(reader, url, panel);
+      if (panel) {
+        const { renderUsagePanel } = require("./usage-panel.js");
+        const language = url.searchParams.get("lang") === "zh-CN" ? "zh-CN" : "en";
+        const device = url.searchParams.get("device") ?? "";
+        result = renderUsagePanel(result, {
+          language, device, preset: url.searchParams.get("preset") ?? "",
+        });
+      }
+      if (reader === "prices" && url.searchParams.get("includeRefresh") === "1") {
+        result.refresh = refreshWithReprice();
+      }
+      return json(res, 200, result, req.headers["accept-encoding"] ?? "", {
+        brotli: panel || format === "mobile",
+        replacer: format === "mobile" && url.searchParams.get("cache") === "counts" ? countsReplacer : undefined,
+      });
+    }
+    if (pathname === prefix + "/collect" && ["GET", "POST"].includes(method)) {
+      context.path = pathname;
+      if (method === "GET") return json(res, 200, collection.status());
+      return json(res, 202, collection.start("collect"));
+    }
+    const syncRoute = pathname.match(/^\/api\/v1\/device-sync(?:\/(test|push))?$/);
+    if (syncRoute && method === (syncRoute[1] ? "POST" : "GET")) {
+      context.path = pathname;
+      if (req.headers.authorization !== undefined ||
+          (req.headers.origin !== undefined && req.headers.origin !== transport.origin)) {
+        throw new HttpError(403, "Use the dashboard session and origin.");
+      }
+      if (url.search) throw new HttpError(400, "Unexpected device parameters.", "DEVICE_SYNC_INVALID");
+      const result = syncRoute[1] ? await deviceSync.run(syncRoute[1], await readObject(req)) : deviceSync.list();
+      return json(res, 200, result);
+    }
+    if (pathname === enrollmentPath && method === "POST") {
+      context.path = enrollmentPath;
+      if (!transport.secure) {
+        throw new HttpError(409, "Configure the dashboard HTTPS origin before adding a device.", "ENROLLMENT_HTTPS_REQUIRED");
+      }
+      if (req.url !== pathname || req.headers.authorization !== undefined) {
+        throw new HttpError(403, "Use the dashboard HTTPS session.");
+      }
+      return json(res, 201, enrollment.issue(await readObject(req), transport.origin));
+    }
+    if (method === "GET" && pathname.startsWith(enrollmentPath + "/")) {
+      context.path = enrollmentPath + "/:requestId";
+      if (!transport.secure || req.headers.authorization !== undefined || !validFetchSite(req) ||
+          (req.headers.origin !== undefined && req.headers.origin !== transport.origin)) {
+        throw new HttpError(403, "Use the dashboard HTTPS session.");
+      }
+      const id = pathname.slice(enrollmentPath.length + 1);
+      if (req.url !== pathname || !isRequestId(id)) throw new HttpError(400, "Invalid enrollment request ID.");
+      return json(res, 200, enrollment.status(id));
+    }
+    const device = pathname.match(/^\/api\/v1\/devices\/([^/]+)$/);
+    if (method === "PATCH" && device) {
+      context.path = prefix + "/devices/:id";
+      return json(res, 200, setDevice(settings, pathPart(device[1]), await readObject(req)));
+    }
+    if (pathname === prefix + "/tokens/settings" && method === "PUT") {
+      context.path = pathname;
+      return json(res, 200, tokens().setEnabled((await readObject(req)).enabled));
+    }
+    if (pathname === prefix + "/tokens") {
+      context.path = pathname;
+      if (method === "GET") return json(res, 200, { enabled: externalEnabled(), tokens: tokens().list() });
+      if (method === "POST") {
+        const options = await readObject(req);
+        if (externalEnabled()) return json(res, 201, tokens().issue(options));
+      }
+    }
+    const token = pathname.match(/^\/api\/v1\/tokens\/([^/]+)$/);
+    if (method === "DELETE" && token) {
+      context.path = prefix + "/tokens/:id";
+      tokens().revoke(pathPart(token[1]));
+      return json(res, 200, { ok: true });
+    }
+    if (pathname === prefix + "/prices/targets" && method === "GET") {
+      context.path = pathname;
+      const result = prices.priceTargets(url.searchParams.get("model"), url.searchParams.get("q") ?? "");
+      return json(res, 200, result, req.headers["accept-encoding"] ?? "");
+    }
+    if (pathname === prefix + "/prices/refresh") {
+      context.path = pathname;
+      if (method === "GET") return json(res, 200, refreshWithReprice());
+      if (method === "POST") return json(res, 202, refreshWithReprice(prices.startRefresh((await readObject(req)).model)));
+      if (method === "DELETE") return json(res, 200, refreshWithReprice(prices.cancelRefresh()));
+    }
+    if (pathname === prefix + "/prices/reprice" && method === "POST") {
+      context.path = pathname;
+      return json(res, 202, collection.start("reprice"));
+    }
+    const price = pathname.match(/^\/api\/v1\/prices\/([^/]+)$/);
+    if (method === "PUT" && price) {
+      context.path = prefix + "/prices/:model";
+      try {
+        const result = prices.updatePrice(pathPart(price[1]), await readObject(req));
+        return json(res, 200, { ...result, repriceNeeded: refreshWithReprice().repriceNeeded });
+      } catch (error) {
+        if (error.code !== "ERR_AIUSAGE_PRICE_CACHE") throw error;
+        throw new HttpError(503, "Check pricing-cache.json, then refresh prices in the dashboard.", "PRICE_CACHE_INVALID");
+      }
+    }
+    throw new HttpError(404, "找不到该接口。");
+  }
+
+  return server;
+}
+
+module.exports = { createServer, prepareDashboard };

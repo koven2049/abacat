@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN" data-initial-session="unknown">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta id="theme-color" name="theme-color" content="#f2f5f2">
+  <meta property="og:title" content="Abacat">
+  <meta property="og:description" content="A local dashboard for AI tool usage and estimated API costs.">
+  <meta property="og:image" content="/og.png">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon-dark.svg" type="image/svg+xml" media="(prefers-color-scheme: dark)">
+  <meta id="app-title" name="apple-mobile-web-app-title" content="Abacat">
+  <link id="app-manifest" rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+  <title>账房猫</title>
+  <link rel="stylesheet" href="/signin.css">
+  <script type="module" src="/signin.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main" data-en="Skip to content">跳到内容</a>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#usage" aria-label="账房猫用量" data-en-aria-label="Abacat usage">
+        <span id="brand-name" data-en="Abacat">账房猫</span>
+      </a>
+      <div class="topbar-actions">
+        <details id="appearance" class="appearance">
+          <summary class="button quiet" aria-label="外观与语言" data-en-aria-label="Appearance and language"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3.6 9h16.8M3.6 15h16.8"/></svg><span data-en="Appearance">外观</span></summary>
+          <div class="appearance-panel">
+            <label><span data-en="Language">语言</span><select id="language"><option value="en">English</option><option value="zh-CN">简体中文</option></select></label>
+            <label><span data-en="Theme">主题</span><select id="theme"><option value="system" data-en="System">跟随系统</option><option value="light" data-en="Light">浅色</option><option value="dark" data-en="Dark">深色</option></select></label>
+          </div>
+        </details>
+      </div>
+    </div>
+  </header>
+  <main id="main">
+    <section id="login" class="login-layout" aria-labelledby="login-title" hidden>
+      <div class="login-panel">
+        <h1 id="login-title" data-en="Sign in">登录</h1>
+        <form id="login-form" method="post" action="/api/v1/login">
+          <label for="password" data-en="Password">密码</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required>
+          <p id="login-error" class="field-error" role="alert" hidden></p>
+          <button id="login-button" class="button primary" type="submit" data-en="Sign in">登录</button>
+        </form>
+        <div id="password-setup" hidden>
+          <p data-en="Run this command in a new terminal on the computer hosting the dashboard.">在运行看板的电脑上新开一个终端，执行下方命令设置密码。</p>
+          <div id="setup-command" class="command"></div>
+          <button id="setup-recheck" class="button primary" type="button" data-en="Check again">重新检查</button>
+        </div>
+      </div>
+    </section>
+
+    <noscript><p>Enable JavaScript to open Abacat. 请启用 JavaScript 后重新打开账房猫。</p></noscript>
+    <p id="app-feedback" class="toast" role="status" hidden></p>
+  </main>
+</body>
+</html>

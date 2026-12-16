@@ -1,0 +1,23 @@
+{
+ "sources::ready_p75": 130.0,
+ "sources::requests_p75": 4.0,
+ "sources::bytes_total_p75": 21900.0,
+ "viaUsage::ready_p75": 262.0,
+ "viaUsage::requests_p75": 7.0,
+ "viaUsage::bytes_total_p75": 32100.0,
+ "mobile::ready_p75": 205.7,
+ "mobile::requests_p75": 8.0,
+ "mobile::bytes_total_p75": 52000.0,
+ "usage::ready_p75": 122.3,
+ "usage::requests_p75": 4.0,
+ "usage::bytes_total_p75": 14548.0,
+ "login::ready_p75": 99.3,
+ "login::requests_p75": 3.0,
+ "login::bytes_total_p75": 13838.0,
+ "prices::ready_p75": 137.1,
+ "prices::requests_p75": 5.0,
+ "prices::bytes_total_p75": 16215.0,
+ "manage::ready_p75": 124.8,
+ "manage::requests_p75": 5.0,
+ "manage::bytes_total_p75": 17699.0
+}

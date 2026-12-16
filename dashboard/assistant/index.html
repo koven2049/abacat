@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Connection Assistant · Abacat</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/core.css">
+  <link rel="stylesheet" href="/assistant.css">
+  <script type="module" src="/assistant.mjs"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner shell">
+      <span id="brand" class="brand" data-text="brand">Abacat</span>
+      <label class="language" for="language">
+        <span class="visually-hidden" data-text="language">Language</span>
+        <select id="language">
+          <option lang="en" value="en">English</option>
+          <option lang="zh" value="zh">简体中文</option>
+        </select>
+      </label>
+    </div>
+  </header>
+  <main class="shell">
+    <div class="page-heading">
+      <h1 id="title" tabindex="-1" data-text="title">Connection Assistant</h1>
+      <button id="done" class="button quiet" type="button" data-text="done" hidden>Done</button>
+    </div>
+    <noscript>This page needs JavaScript to connect this computer. · 此页面需要启用 JavaScript 才能连接此电脑。</noscript>
+    <p id="notice" class="notice" role="status" aria-atomic="true" hidden></p>
+    <p id="error" class="notice" role="alert" hidden></p>
+
+    <div id="workspace" class="workspace" hidden>
+      <section class="card" id="setup" aria-labelledby="setup-title">
+        <h2 id="setup-title" data-text="setupTitle">Connect this computer</h2>
+        <p class="muted" data-text="guide">Copy the connection details from your dashboard and paste them into either field.</p>
+        <form id="connect-form" method="post" action="/api/connect" autocomplete="off">
+          <label class="field" for="origin">
+            <span data-text="origin">Dashboard URL</span>
+            <input id="origin" type="url" placeholder="https://example.com" required
+              maxlength="2048" autocapitalize="none" spellcheck="false">
+          </label>
+          <label class="field" for="code">
+            <span data-text="code">One-time code</span>
+            <input id="code" type="password" required maxlength="60"
+              autocomplete="off" autocapitalize="none" spellcheck="false">
+          </label>
+          <fieldset class="history">
+            <legend data-text="historySetup">Usage history to sync</legend>
+            <div class="history-options">
+              <label><input type="radio" name="history" value="all" checked><span data-text="historyAll">All history</span></label>
+              <label><input type="radio" name="history" value="today"><span data-text="historyToday">From today</span></label>
+            </div>
+          </fieldset>
+          <label class="check" for="auto">
+            <input id="auto" type="checkbox" checked>
+            <span data-text="automaticSetup">Sync every 15 minutes</span>
+          </label>
+          <details class="extra">
+            <summary data-text="deviceName">Device name (optional)</summary>
+            <label class="field" for="device-name">
+              <span class="visually-hidden" data-text="deviceName">Device name (optional)</span>
+              <input id="device-name" type="text" maxlength="80" autocomplete="off"
+                placeholder="Automatic name" data-placeholder="automaticName">
+            </label>
+          </details>
+          <p class="muted" data-text="sharing">Share this device’s name, agent status and usage summaries with the dashboard.</p>
+          <button class="button primary" id="connect" type="submit" data-text="connect">Connect</button>
+        </form>
+      </section>
+
+      <section class="card" id="connected" aria-labelledby="connected-title" hidden>
+        <div class="card-heading">
+          <h2 id="connected-title" tabindex="-1" data-text="connectedTitle">Connected</h2>
+          <span class="indicator connected-dot" aria-hidden="true"></span>
+        </div>
+        <dl class="connection-summary">
+          <div><dt data-text="origin">Dashboard URL</dt><dd id="linked-origin"></dd></div>
+          <div><dt data-text="history">Usage history</dt><dd id="linked-history"></dd></div>
+          <div><dt data-text="automatic">Automatic sync</dt><dd id="linked-auto"></dd></div>
+          <div><dt data-text="lastSync">Last sync</dt><dd id="last-sync"></dd></div>
+        </dl>
+        <div class="actions">
+          <button id="sync" class="button primary" type="button" data-text="sync">Sync now</button>
+          <button id="toggle-auto" class="button" type="button"></button>
+          <button id="disconnect" class="button quiet danger" type="button" data-text="disconnect">Disconnect</button>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="sources-title">
+        <h2 id="sources-title" data-text="sourcesTitle">Local sources</h2>
+        <p id="sources-status" class="muted" role="status" aria-atomic="true"></p>
+        <ul id="sources-list" class="source-list" hidden></ul>
+        <details id="source-editor" class="extra">
+          <summary data-text="custom">Add custom location</summary>
+          <p class="muted" data-text="customGuide">Use this when an app saves data in a custom location. Paths stay on this computer.</p>
+          <form id="source-form" method="post" action="/api/source-authorization" autocomplete="off">
+            <label class="field" for="source-id">
+              <span data-text="sourceApp">App</span>
+              <select id="source-id" required></select>
+            </label>
+            <button id="pick" class="button" type="button"></button>
+            <details id="manual-source" class="extra">
+              <summary data-text="manual">Enter path manually</summary>
+              <label class="field" for="candidate">
+                <span data-text="path">Absolute path</span>
+                <input id="candidate" type="text" maxlength="4096" autocomplete="off"
+                  autocapitalize="none" spellcheck="false">
+              </label>
+            </details>
+            <p id="picked" class="picked" role="status" aria-atomic="true" hidden data-text="picked">Location selected</p>
+            <button id="save-source" class="button primary" type="submit" disabled data-text="save">Use this location</button>
+          </form>
+        </details>
+      </section>
+    </div>
+
+    <dialog id="disconnect-dialog" aria-labelledby="disconnect-title" aria-describedby="disconnect-detail">
+      <h2 id="disconnect-title" data-text="disconnect">Disconnect</h2>
+      <p id="disconnect-detail" data-text="disconnectGuide">Syncing stops on this computer. The dashboard keeps previously synced usage.</p>
+      <form method="dialog" class="actions dialog-actions">
+        <button class="button" value="cancel" autofocus data-text="cancel">Cancel</button>
+        <button class="button danger-primary" value="confirm" data-text="disconnect">Disconnect</button>
+      </form>
+    </dialog>
+    <dialog id="source-dialog" aria-labelledby="source-dialog-title" aria-describedby="source-detail">
+      <h2 id="source-dialog-title" data-text="outsideTitle">Allow access?</h2>
+      <p id="source-detail" data-text="outsideGuide">This location is outside your home folder. Allow Abacat to read it.</p>
+      <form method="dialog" class="actions dialog-actions">
+        <button class="button" value="cancel" autofocus data-text="cancel">Cancel</button>
+        <button class="button primary" value="confirm" data-text="allow">Allow access</button>
+      </form>
+    </dialog>
+  </main>
+</body>
+</html>

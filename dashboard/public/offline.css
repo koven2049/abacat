@@ -1,0 +1,17 @@
+body {
+  display: grid;
+  place-items: center;
+  min-height: 100svh;
+  padding: 2rem var(--edge);
+}
+
+main {
+  display: grid;
+  justify-items: center;
+  gap: .75rem;
+  max-width: 27rem;
+  text-align: center;
+}
+
+.brand { margin-bottom: 1rem; }
+.button { min-width: 8rem; min-height: 2.8rem; margin-top: .75rem; }

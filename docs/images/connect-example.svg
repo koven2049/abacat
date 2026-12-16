@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="383" viewBox="0 0 820 383" role="img" aria-labelledby="title desc" xml:lang="en" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="16">
+  <title id="title">Connect a new computer to an existing dashboard</title>
+  <desc id="desc">Open both tabs on the new computer. In the existing dashboard, select Usage, Add device, Generate code, and Copy connection details. In Connection Assistant, paste into Dashboard URL. The URL and one-time code fill in automatically. Select Connect.</desc>
+  <style>
+    .frame { fill: #f2f8f5; stroke: #9bbbac; }
+    .screen { fill: #fff; stroke: #a6c2b4; }
+    .chrome { fill: #e7f2ec; }
+    .line { stroke: #bfd5ca; }
+    .text { fill: #19372b; }
+    .muted { fill: #466357; }
+    .accent { fill: #176144; }
+    .outline { fill: #f6faf8; stroke: #abc8b9; }
+    .field { fill: #edf8f1; stroke: #6d9f85; }
+    .primary { fill: #146648; }
+    .on-primary { fill: #fff; }
+    .transfer { fill: none; stroke: #357b5b; }
+  </style>
+  <style media="(prefers-color-scheme: dark)">
+    .frame { fill: #14231d; stroke: #507365; }
+    .screen { fill: #182b23; stroke: #507365; }
+    .chrome { fill: #21392d; }
+    .line { stroke: #46695b; }
+    .text { fill: #eaf8ef; }
+    .muted { fill: #b4d0c1; }
+    .accent { fill: #a5e1bf; }
+    .outline { fill: #1d3429; stroke: #608978; }
+    .field { fill: #203c2f; stroke: #80b39a; }
+    .primary { fill: #9fdfbe; }
+    .on-primary { fill: #092d1c; }
+    .transfer { stroke: #8ed5ac; }
+  </style>
+
+  <rect class="frame" x=".5" y=".5" width="819" height="382" rx="17"/>
+  <g class="transfer" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="27" y="24" width="17" height="11" rx="2"/>
+    <path d="M25 38h21"/>
+  </g>
+  <text class="text" x="56" y="38" font-size="19" font-weight="700">Two browser tabs on the new computer</text>
+
+  <rect class="screen" x="23.5" y="57.5" width="773" height="306" rx="13"/>
+  <path class="chrome" d="M37 58h746a13 13 0 0 1 13 13v30H24V71a13 13 0 0 1 13-13Z"/>
+  <path class="screen" d="M49.5 101.5V79a9.5 9.5 0 0 1 9.5-9.5h220a9.5 9.5 0 0 1 9.5 9.5v22.5m169 0V79a9.5 9.5 0 0 1 9.5-9.5h248a9.5 9.5 0 0 1 9.5 9.5v22.5"/>
+  <path class="line" fill="none" d="M24 101.5h25m240 0h168m268 0h71M409.5 102v77m0 63v121"/>
+  <g class="transfer" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M63 91h13m-12-3v-3m5 3v-7m5 7v-10"/>
+    <path d="M471 84h4m8 0h4m-10-3h4a3 3 0 0 1 0 6h-4a3 3 0 0 1 0-6Z"/>
+  </g>
+  <g class="text" font-weight="650">
+    <text x="85" y="91">Existing dashboard</text>
+    <text x="497" y="91">Connection Assistant</text>
+    <text x="49" y="135">Usage</text>
+    <text x="132" y="135">Add device</text>
+    <text x="457" y="135" font-size="19">Connect this computer</text>
+  </g>
+  <path class="transfer" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="m112 125 4 4-4 4"/>
+
+  <rect class="outline" x="48.5" y="151.5" width="148" height="31" rx="7"/>
+  <text class="text" x="122.5" y="173" text-anchor="middle" font-size="15" font-weight="600">Generate code</text>
+  <path class="transfer" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M122.5 186v7m-3-3 3 3 3-3"/>
+  <rect class="primary" x="48" y="197" width="273" height="38" rx="8"/>
+  <g class="on-primary" font-weight="700">
+    <path d="M69 208h10a2 2 0 0 1 2 2v9h-1.5v-9a.5.5 0 0 0-.5-.5H69Zm-2 3h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2Zm0 1.5a.5.5 0 0 0-.5.5v9a.5.5 0 0 0 .5.5h9a.5.5 0 0 0 .5-.5v-9a.5.5 0 0 0-.5-.5Z"/>
+    <text x="91" y="222">Copy connection details</text>
+  </g>
+  <g class="transfer" stroke-width="1.5" stroke-linecap="round">
+    <circle cx="55" cy="255" r="6"/>
+    <path d="M55 252v3l2 1"/>
+  </g>
+  <text class="muted" x="69" y="260" font-size="14">Single use · expires in 10 minutes</text>
+
+  <path class="transfer" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M329 216h118m-7-6 7 6-7 6"/>
+  <text class="accent" x="388" y="202" font-size="15" font-weight="700" text-anchor="middle">Paste</text>
+  <text class="text" x="457" y="187" font-size="15" font-weight="650">Dashboard URL</text>
+  <rect class="field" x="457.5" y="197.5" width="314" height="37" rx="8" stroke-width="1.5"/>
+  <text class="text" x="470" y="221" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="14">https://office-mac.example.ts.net</text>
+  <text class="text" x="457" y="257" font-size="15" font-weight="650">One-time code</text>
+  <rect class="outline" x="457.5" y="266.5" width="314" height="31" rx="7"/>
+  <g class="text">
+    <circle cx="473" cy="282" r="2.6"/>
+    <circle cx="483" cy="282" r="2.6"/>
+    <circle cx="493" cy="282" r="2.6"/>
+    <circle cx="503" cy="282" r="2.6"/>
+    <circle cx="513" cy="282" r="2.6"/>
+    <circle cx="523" cy="282" r="2.6"/>
+  </g>
+  <path class="transfer" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="m459 314 4 4 7-8"/>
+  <text class="accent" x="478" y="319" font-size="14" font-weight="600">URL and code fill in automatically</text>
+  <rect class="primary" x="457" y="330" width="110" height="27" rx="7"/>
+  <text class="on-primary" x="512" y="349" text-anchor="middle" font-size="15" font-weight="700">Connect</text>
+</svg>

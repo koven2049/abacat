@@ -1,0 +1,5 @@
+# Set remote_path to the source checkout on the target host.
+env = test
+ssh_target = user@host
+remote_path = projects/abacat
+install_global = false

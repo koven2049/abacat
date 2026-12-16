@@ -1,0 +1,138 @@
+html { scrollbar-gutter: stable; }
+
+.topbar nav {
+  display: flex;
+  flex: 1;
+  align-self: stretch;
+  gap: clamp(.5rem, 1.75vw, 1.5rem);
+}
+
+.topbar nav a {
+  display: grid;
+  position: relative;
+  align-items: center;
+  padding-inline: .25rem;
+  color: var(--muted);
+  font-size: var(--font-control);
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.topbar nav a:hover, .topbar nav a[aria-current] { color: var(--accent); }
+
+.topbar nav a[aria-current]::after {
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 2px;
+  background: var(--accent);
+  content: "";
+}
+
+.page { padding-block: 2rem 3.5rem; }
+.phone-preview-page {
+  display: grid;
+  justify-items: center;
+  padding-block: 1.25rem;
+}
+
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.2rem;
+}
+
+.toolbar, .pagination, .source-actions, .price-actions {
+  display: flex;
+  align-items: center;
+  gap: .375rem;
+}
+
+.source-actions .button, .price-actions .button {
+  min-height: 2.2rem;
+  padding: .32rem .4rem;
+  white-space: nowrap;
+}
+
+.arrow { width: 2.625rem; padding-inline: 0; }
+.arrow span {
+  width: .4rem;
+  height: .4rem;
+  border: solid currentColor;
+  border-width: 2px 2px 0 0;
+  transform: translateX(-.07rem) rotate(45deg);
+}
+
+.arrow.previous span { transform: translateX(.07rem) rotate(-135deg); }
+
+.price-feedback, .callout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin-bottom: .75rem;
+  padding: .55rem .75rem;
+  border: 1px solid var(--line);
+  border-radius: .4rem;
+  color: var(--muted);
+  background: var(--surface);
+  font-size: var(--font-body);
+}
+
+.callout, .price-feedback[data-error] { color: var(--danger); }
+
+
+
+dialog {
+  width: min(100% - 2rem, 29rem);
+  max-height: calc(100% - 2rem);
+  padding: 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--text);
+  background: var(--surface);
+}
+
+dialog::backdrop { background: rgb(23 42 36 / .45); }
+dialog h2 { margin-bottom: .85rem; }
+dialog label { display: block; margin-bottom: .2rem; }
+dialog .price-unit { margin-top: .7rem; }
+dialog .muted { font-size: .8rem; }
+dialog .field-error { margin-top: .55rem; }
+dialog input[readonly] { color: var(--muted); background: var(--canvas); }
+
+.dialog-actions { display: flex; justify-content: end; gap: .5rem; margin-top: 1rem; }
+
+
+.empty { padding: 1rem; color: var(--muted); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+
+.source-status { color: var(--warning); font-weight: 650; }
+
+.command-list { display: grid; gap: .75rem; }
+
+@media (max-width: 34rem) {
+  #phone-qr { display: none; }
+  .topbar-inner { gap: .6rem; }
+  .topbar nav { gap: .35rem; }
+  .topbar nav a, .topbar .button { font-size: .8rem; }
+  .topbar .button { padding-inline: .35rem; }
+  .brand { font-size: 1rem; }
+  .page { padding-block: 1.35rem 2.5rem; }
+  .page-header { flex-wrap: wrap; margin-bottom: .85rem; }
+  h1 { font-size: 1.48rem; }
+}
+
+@media (max-width: 70rem) {
+  .topbar-inner { flex-wrap: wrap; justify-content: space-between; gap: 0; padding-block: .25rem; }
+  .topbar nav { order: 3; flex-basis: 100%; min-height: 2.5rem; justify-content: space-between; gap: .25rem; }
+  .appearance-panel { inset-inline-end: 0; }
+}
+
+@media (max-width: 24rem) {
+  .topbar nav a { padding-inline: 0; font-size: var(--font-caption); }
+}

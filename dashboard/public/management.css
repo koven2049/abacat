@@ -1,0 +1,48 @@
+.settings-list, .provider-grid { padding: 0; list-style: none; }
+.provider-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); align-items: start; gap: 1rem; }
+.provider-card, .settings-panel { padding: 1rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.panel-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: .5rem; }
+.provider-info { display: grid; gap: .55rem; margin-top: .7rem; }
+.provider-info dt { color: var(--muted); font-size: .78rem; }
+.provider-info dd { overflow-wrap: anywhere; }
+.provider-info ul { padding-inline-start: 1.2rem; }
+.provider-info .command { margin-block: .3rem; }
+.settings-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding-top: .6rem; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.manage-dialog fieldset { display: grid; gap: .2rem; margin: .65rem 0; padding: .5rem; border: 1px solid var(--line); }
+.manage-dialog input[type="checkbox"] { width: auto; min-height: 0; }
+.manage-dialog :is(.muted, .field-error) { margin-block: .4rem; }
+
+.enrollment-dialog .dialog-actions { flex-wrap: wrap; }
+.enrollment-dialog p { overflow-wrap: anywhere; }
+.enrollment-dialog form:not([hidden]), .enrollment-panel, .enrollment-setup { display: grid; gap: .75rem; }
+.enrollment-dialog label:not(.enrollment-auto-sync) { display: grid; gap: .2rem; }
+.enrollment-history select { width: 100%; padding-inline: .55rem; }
+.enrollment-dialog .enrollment-auto-sync { display: flex; align-items: center; gap: .5rem; min-height: 2.625rem; }
+.enrollment-status { font-weight: 650; }
+.enrollment-setup > .button { justify-self: start; }
+.enrollment-copy-feedback:empty { position: absolute; }
+.enrollment-value > p { font-size: var(--font-control); font-weight: 650; }
+.enrollment-value .command { margin-block: .25rem 0; }
+.enrollment-command summary { cursor: pointer; font-size: var(--font-control); }
+.enrollment-command[open] summary { margin-bottom: .5rem; }
+.remote-agents, .provider-info .remote-agents { display: grid; gap: .25rem; padding: 0; list-style: none; }
+.enrollment-summary:empty { display: none; }
+
+.management-content, .account-settings, .device-sync, .settings-list { display: grid; gap: .75rem; }
+.account-settings, .device-sync { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.device-sync > .panel-heading { align-items: center; }
+.device-sync > .panel-heading .toolbar { flex-wrap: wrap; }
+.device-sync h3 { margin: 0; font-size: 1rem; }
+.device-sync .provider-info {
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: baseline;
+  gap: .4rem .85rem;
+  font-size: .87rem;
+  font-variant-numeric: tabular-nums;
+}
+.device-sync .provider-card .provider-info dt:not(:first-child) { margin: 0; }
+.device-sync code { user-select: all; }
+
+@media (pointer: coarse) {
+  .enrollment-dialog .button, .enrollment-dialog .enrollment-auto-sync, .enrollment-history select { min-height: 2.75rem; }
+}

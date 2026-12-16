@@ -1,0 +1,22 @@
+.token-panel { display: grid; gap: .65rem; min-width: 0; overflow-wrap: anywhere; }
+.token-panel .panel-heading { align-items: center; }
+.token-controls, .api-guide h3 { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; }
+.api-switch { gap: .45rem; }
+.api-switch::before {
+  content: "";
+  width: 2rem;
+  height: 1.15rem;
+  border-radius: 1rem;
+  background: radial-gradient(circle at .58rem center, var(--surface) .4rem, transparent .44rem) var(--muted);
+}
+.api-switch[aria-checked="true"]::before {
+  background: radial-gradient(circle at 1.42rem center, var(--surface) .4rem, transparent .44rem) var(--accent);
+}
+.api-guide { font-size: .88rem; min-width: 0; }
+.api-guide summary { cursor: pointer; color: var(--accent); font-weight: 650; width: fit-content; padding-block: .25rem; }
+.api-guide h3 { margin: 0 0 .45rem; font-size: .95rem; justify-content: space-between; }
+.api-guide p + p { margin-top: .3rem; }
+.api-example { display: block; margin-block: .5rem; user-select: all; color: var(--accent); }
+.api-endpoints { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr)); gap: .8rem; margin-block: .85rem; }
+.api-endpoints section { padding: .85rem; min-width: 0; border: 1px solid var(--line); border-radius: var(--radius); }
+.api-endpoints .command { font-size: .8rem; }

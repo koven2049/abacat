@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 476" role="img" aria-labelledby="title desc">
+  <title id="title">账房猫架构</title>
+  <desc id="desc">多台设备各自记录多个 AI 编程 Agent 的本地用量，按需通过内网同步或加密推送汇总到一台看板主机，统一供终端、桌面网页、手机 PWA 及外部 Agent 使用。</desc>
+  <defs>
+    <marker id="blue" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L8,4 L0,8" fill="none" stroke="#2462a1" stroke-width="1.5"/></marker>
+    <marker id="purple" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L8,4 L0,8" fill="none" stroke="#694d91" stroke-width="1.5"/></marker>
+    <style>
+      text { font-family: system-ui, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif; fill: #172a24; }
+      .title { font-size: 24px; font-weight: 700; } .lane { font-size: 16px; font-weight: 650; }
+      .label { font-size: 16px; font-weight: 680; } .muted { font-size: 13px; fill: #43594f; }
+      .chip { font-size: 11.5px; font-weight: 600; fill: #137553; }
+      .line { fill: none; stroke-width: 2; } .blue { stroke: #2462a1; }
+      .purple { stroke: #694d91; } .dash { stroke-dasharray: 6 5; } .arrow { font-size: 12.5px; font-weight: 600; }
+    </style>
+  </defs>
+  <rect x="1" y="1" width="1198" height="474" rx="18" fill="white" stroke="#d5e0da"/>
+  <text x="36" y="48" class="title">账房猫架构</text>
+
+  <!-- Lane 1: Devices -->
+  <rect x="30" y="74" width="334" height="338" rx="14" fill="#f1f8f4" stroke="#b8d8c8"/>
+  <text x="50" y="104" class="lane">多台设备（本地记账）</text>
+
+  <rect x="48" y="122" width="298" height="82" rx="10" fill="white" stroke="#b8d8c8"/>
+  <text x="64" y="148" class="label">主力笔记本（MacBook / Linux / WSL）</text>
+  <rect x="64" y="160" width="84" height="22" rx="5" fill="#e6f4ec"/><text x="106" y="175" text-anchor="middle" class="chip">Claude Code</text>
+  <rect x="154" y="160" width="54" height="22" rx="5" fill="#e6f4ec"/><text x="181" y="175" text-anchor="middle" class="chip">Codex</text>
+  <rect x="214" y="160" width="78" height="22" rx="5" fill="#e6f4ec"/><text x="253" y="175" text-anchor="middle" class="chip">Antigravity</text>
+  <rect x="298" y="160" width="36" height="22" rx="5" fill="#e6f4ec"/><text x="316" y="175" text-anchor="middle" class="chip">+7</text>
+
+  <rect x="48" y="218" width="298" height="82" rx="10" fill="white" stroke="#b8d8c8"/>
+  <text x="64" y="244" class="label">常驻主机（Mac mini / 台式机）</text>
+  <rect x="64" y="256" width="54" height="22" rx="5" fill="#e6f4ec"/><text x="91" y="271" text-anchor="middle" class="chip">Codex</text>
+  <rect x="124" y="256" width="54" height="22" rx="5" fill="#e6f4ec"/><text x="151" y="271" text-anchor="middle" class="chip">ZCode</text>
+  <rect x="184" y="256" width="76" height="22" rx="5" fill="#e6f4ec"/><text x="222" y="271" text-anchor="middle" class="chip">Kimi Work</text>
+  <rect x="266" y="256" width="68" height="22" rx="5" fill="#e6f4ec"/><text x="300" y="271" text-anchor="middle" class="chip">pi · DSH</text>
+
+  <rect x="48" y="314" width="298" height="82" rx="10" fill="white" stroke="#b8d8c8"/>
+  <text x="64" y="340" class="label">远端开发机 / 自定义 Agent</text>
+  <rect x="64" y="352" width="84" height="22" rx="5" fill="#e6f4ec"/><text x="106" y="367" text-anchor="middle" class="chip">WorkBuddy</text>
+  <rect x="154" y="352" width="54" height="22" rx="5" fill="#e6f4ec"/><text x="181" y="367" text-anchor="middle" class="chip">Qoder</text>
+  <rect x="214" y="352" width="118" height="22" rx="5" fill="#e6f4ec"/><text x="273" y="367" text-anchor="middle" class="chip">扩展新工具</text>
+
+  <!-- Lane 2: Unified Hub -->
+  <rect x="486" y="74" width="278" height="338" rx="14" fill="#f2f6fb" stroke="#b5cce5"/>
+  <text x="506" y="104" class="lane">统一汇总看板主机</text>
+
+  <rect x="506" y="130" width="238" height="84" rx="10" fill="white" stroke="#b5cce5"/>
+  <text x="524" y="158" class="label">跨机汇总数据</text>
+  <text x="524" y="181" class="muted">仅存按天与每小时汇总指标</text>
+  <text x="524" y="200" class="muted">不含原始对话与代码片段</text>
+
+  <rect x="506" y="256" width="238" height="90" rx="10" fill="#e4effb" stroke="#8db2de"/>
+  <text x="524" y="286" class="label">看板服务</text>
+  <text x="524" y="310" class="muted">合并多机与多 Agent</text>
+  <text x="524" y="330" class="muted">统一折算 API 费用</text>
+
+  <!-- Arrows Lane 1 -> Lane 2 -->
+  <path d="M346 163h66v9h94" class="line blue" marker-end="url(#blue)"/>
+  <path d="M346 259h66v-87h94" class="line blue" marker-end="url(#blue)"/>
+  <path d="M346 355h92v-54h68" class="line blue dash" marker-end="url(#blue)"/>
+  <text x="424" y="153" text-anchor="middle" class="arrow">内网同步</text>
+  <text x="424" y="376" text-anchor="middle" class="arrow">加密推送</text>
+  <path d="M625 214v40" class="line blue" marker-end="url(#blue)"/>
+
+  <!-- Lane 3: Clients -->
+  <rect x="870" y="74" width="300" height="338" rx="14" fill="#f7f3fb" stroke="#d7c5e9"/>
+  <text x="890" y="104" class="lane">多端随时查看</text>
+
+  <g fill="white" stroke="#d7c5e9">
+    <rect x="892" y="122" width="256" height="82" rx="10"/>
+    <rect x="892" y="218" width="256" height="86" rx="10"/>
+    <rect x="892" y="318" width="256" height="78" rx="10"/>
+  </g>
+  <text x="912" y="150" class="label">终端与桌面网页</text>
+  <text x="912" y="173" class="muted">彩色表格 · 趋势图表</text>
+  <text x="912" y="192" class="muted">价格管理、数据源与技能统计</text>
+
+  <text x="912" y="246" class="label">手机 PWA 与常亮副屏</text>
+  <text x="912" y="269" class="muted">扫码即连 · 添加到主屏幕</text>
+  <text x="912" y="288" class="muted">Scriptable 锁屏小组件</text>
+
+  <text x="912" y="350" class="label">只读 API</text>
+  <text x="912" y="374" class="muted">供 Agent 使用</text>
+
+  <!-- Arrows Lane 2 -> Lane 3 -->
+  <path d="M744 278h62V163h86" class="line purple" marker-end="url(#purple)"/>
+  <path d="M744 301h62v-40h86" class="line purple dash" marker-end="url(#purple)"/>
+  <path d="M744 324h62v33h86" class="line purple dash" marker-end="url(#purple)"/>
+  <text x="818" y="152" text-anchor="middle" class="arrow">本机直连</text>
+  <text x="818" y="250" text-anchor="middle" class="arrow">远程访问</text>
+  <text x="818" y="374" text-anchor="middle" class="arrow">授权调用</text>
+
+  <!-- Legend -->
+  <path d="M36 444h44" class="line purple dash"/>
+  <text x="92" y="449" class="muted">虚线：按需开启的远程同步与访问</text>
+</svg>

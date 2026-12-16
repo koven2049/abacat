@@ -1,0 +1,30 @@
+name: Usage discrepancy · 用量或费用不符
+description: Investigate missing, duplicated or unexpected token counts or cost estimates. 排查漏计、重复计数或费用估算差异。
+title: "[Usage] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Share totals only. Do not upload ledgers, invoices or raw conversations.
+        只需汇总数字，请勿上传账本、账单或原始对话。
+  - type: input
+    id: scope
+    attributes:
+      label: Comparison scope · 对比范围
+      description: Include the agent, model, time range, time zone and device filter. 请注明 Agent、模型、时间范围、时区和设备筛选条件。
+    validations:
+      required: true
+  - type: textarea
+    id: comparison
+    attributes:
+      label: Abacat and reference totals · 账房猫和对照来源各显示多少？
+      description: Name both sources and use the same units. 写明两边的数据来源，并使用相同单位。
+      placeholder: "Abacat CLI 1.2M tokens, dashboard 1.5M tokens"
+    validations:
+      required: true
+  - type: input
+    id: context
+    attributes:
+      label: Additional context · 补充信息
+      description: Note any sync delay, missing prices or cache usage. 可注明同步延迟、缺少价格或缓存用量。

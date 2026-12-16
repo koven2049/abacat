@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="288" viewBox="0 0 820 288" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif" role="img" aria-labelledby="title desc">
+  <title id="title">Example deployment</title>
+  <desc id="desc">A desktop and a laptop are connected to the same Abacat dashboard host as usage collectors. The phone is connected to that dashboard as a viewer.</desc>
+  <rect x="1" y="1" width="818" height="286" rx="16" fill="#f6faf8" stroke="#c9ded4"/>
+  <g fill="none" stroke="#649380" stroke-width="2">
+    <path d="M410 100v45M142 145v-14q0-9 9-9h518q9 0 9 9v14"/>
+    <circle cx="410" cy="122" r="4" fill="#649380"/>
+    <circle cx="142" cy="145" r="3" fill="white"/>
+    <circle cx="410" cy="145" r="3" fill="white"/>
+    <circle cx="678" cy="145" r="3" fill="white"/>
+  </g>
+  <g transform="translate(258 18)">
+    <rect width="304" height="82" rx="13" fill="#115e49"/>
+    <rect x="24" y="15" width="76" height="44" rx="5" fill="#eafff5"/>
+    <path d="M62 59v7m-13 1h26" fill="none" stroke="#b1efcd" stroke-width="3" stroke-linecap="round"/>
+    <g fill="#219468">
+      <rect x="36" y="37" width="9" height="13" rx="2"/>
+      <rect x="50" y="26" width="9" height="24" rx="2"/>
+      <rect x="64" y="32" width="9" height="18" rx="2"/>
+      <rect x="78" y="21" width="9" height="29" rx="2"/>
+    </g>
+    <text x="114" y="37" font-size="18" font-weight="600" fill="white">Abacat dashboard</text>
+    <text x="114" y="61" font-size="16" fill="#d3f6e6">Host computer</text>
+  </g>
+  <g transform="translate(92 160)">
+    <rect width="76" height="46" rx="5" fill="#214e43"/>
+    <path d="M38 46v8m-13 1h26" fill="none" stroke="#214e43" stroke-width="3" stroke-linecap="round"/>
+    <rect x="82" width="17" height="56" rx="3" fill="#d4eddf" stroke="#214e43" stroke-width="2"/>
+    <circle cx="90.5" cy="10" r="2.4" fill="#16734f"/>
+    <path d="M87 43h7m-7 5h7" stroke="#649380" stroke-width="2"/>
+    <path d="M15 15l8 8-8 8m14 0h12" fill="none" stroke="#9cecc7" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <g transform="translate(142 0)" text-anchor="middle">
+    <text y="244" font-size="18" font-weight="600" fill="#173d33">Desktop</text>
+    <text y="267" font-size="15" fill="#49675e">Usage collector</text>
+  </g>
+  <g transform="translate(359 162)">
+    <rect x="9" width="84" height="50" rx="5" fill="#214e43"/>
+    <path d="M1 48h100l-4 5H5Z" stroke="#214e43" stroke-linejoin="round" stroke-width="2" fill="#b9ddcc"/>
+    <path d="M24 15l8 8-8 8m14 0h12" fill="none" stroke="#9cecc7" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <g transform="translate(410 0)" text-anchor="middle">
+    <text y="244" font-size="18" font-weight="600" fill="#173d33">Laptop</text>
+    <text y="267" font-size="15" fill="#49675e">Usage collector</text>
+  </g>
+  <g transform="translate(659 155)">
+    <rect width="38" height="66" rx="8" fill="#214e43"/>
+    <rect x="3" y="3" width="32" height="60" rx="5" fill="#e6f7ee"/>
+    <path d="M14 7h10m-9 52h8" stroke="#214e43" stroke-width="2" stroke-linecap="round"/>
+    <path d="M9 17h20M9 46h20m-20 5h13" stroke="#98cbb7" stroke-width="3" stroke-linecap="round"/>
+    <path d="M10 39v-8m6 8V24m6 15V28m6 11V22" stroke="#219468" stroke-width="4"/>
+  </g>
+  <g transform="translate(678 0)" text-anchor="middle">
+    <text y="244" font-size="18" font-weight="600" fill="#173d33">Phone</text>
+    <text y="267" font-size="15" fill="#49675e">Dashboard and widgets</text>
+  </g>
+</svg>

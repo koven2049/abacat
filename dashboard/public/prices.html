@@ -1,0 +1,51 @@
+      <header class="page-header">
+        <h1 id="prices-title" tabindex="-1" data-en="Prices">模型价格</h1>
+        <div class="toolbar">
+          <button id="refresh-all" class="button" type="button" data-en="Refresh all">刷新全部</button>
+          <button id="add-price" class="button primary" type="button" data-en="Add price">添加价格</button>
+        </div>
+      </header>
+      <div class="price-tools">
+        <div class="search-field">
+          <label class="visually-hidden" for="price-search" data-en="Search models">搜索模型</label>
+          <input id="price-search" type="search" placeholder="搜索模型" data-en-placeholder="Search models" maxlength="256" autocomplete="off" spellcheck="false">
+        </div>
+        <button id="price-filter" class="button" type="button" aria-pressed="false" hidden></button>
+        <span id="price-detected" class="muted price-unit"></span>
+        <p class="muted price-unit" data-en="USD per million tokens">USD / 百万 Token</p>
+      </div>
+      <div id="refresh-feedback" class="price-feedback" hidden>
+        <p id="refresh-status" role="status"></p>
+        <button id="cancel-refresh" class="button" type="button" hidden data-en="Cancel refresh">取消刷新</button>
+      </div>
+      <div id="reprice-feedback" class="price-feedback" hidden>
+        <p id="reprice-status" role="status" data-en="Prices changed. Recalculate the ledger to apply them.">价格已更新，可按新价格重算账本。</p>
+        <button id="reprice" class="button" type="button" data-en="Recalculate">重算账本</button>
+      </div>
+      <p id="prices-loading" class="muted" role="status" hidden data-en="Loading prices…">正在加载价格…</p>
+      <div id="prices-error" class="callout" hidden>
+        <p role="alert"></p>
+        <button id="prices-retry" class="button" type="button" data-en="Retry">重试</button>
+      </div>
+      <div id="prices-data" hidden>
+        <table class="prices-table" aria-label="模型价格，单位美元每百万 Token" data-en-aria-label="Model prices, USD per million tokens" role="table">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th scope="col" role="columnheader" data-en="Model">模型</th>
+              <th scope="col" role="columnheader" data-en="Input">输入</th>
+              <th scope="col" role="columnheader" data-en="Output">输出</th>
+              <th scope="col" role="columnheader" data-en="Cache read">缓存读取</th>
+              <th scope="col" role="columnheader" data-en="Cache write">缓存写入</th>
+              <th scope="col" role="columnheader" data-en="1h write">1h 缓存写</th>
+              <th scope="col" role="columnheader"><span class="visually-hidden" data-en="Actions">操作</span></th>
+            </tr>
+          </thead>
+          <tbody id="price-rows" role="rowgroup"></tbody>
+        </table>
+        <p id="no-prices" class="empty" hidden></p>
+        <div id="price-pagination" class="pagination" aria-label="价格分页" data-en-aria-label="Price pages" hidden>
+          <button id="price-previous" class="button arrow previous" type="button" aria-label="上一页" data-en-aria-label="Previous page"><span aria-hidden="true"></span></button>
+          <span id="price-range" class="muted"></span>
+          <button id="price-next" class="button arrow" type="button" aria-label="下一页" data-en-aria-label="Next page"><span aria-hidden="true"></span></button>
+        </div>
+      </div>

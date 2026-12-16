@@ -1,0 +1,59 @@
+#sources .toolbar, .provider-card .source-actions, .source-editor .dialog-actions { flex-wrap: wrap; }
+#sources .management-content, .provider-info { grid-template-columns: minmax(0, 1fr); }
+.provider-card, .provider-card .panel-heading > *, .source-editor h2 { min-width: 0; overflow-wrap: anywhere; }
+.provider-card .source-actions { gap: .125rem; }
+.provider-card .command code { font-size: .85rem; }
+.provider-card .provider-info dt:not(:first-child) { margin-top: .3rem; }
+
+.source-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem .6rem;
+  margin-top: .65rem;
+  padding-block: .55rem;
+  border-block: 1px solid var(--line);
+  color: var(--muted);
+  font-size: var(--font-body);
+  overflow-wrap: anywhere;
+}
+.source-check strong { display: inline-flex; align-items: center; gap: .4rem; }
+.source-check strong::before, .source-refresh::before {
+  content: "";
+  flex: none;
+  width: .55rem;
+  height: .55rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+#sources .source-check strong::before { content: none; }
+.source-refresh::before { margin-inline-end: .4rem; background: var(--strong-line); }
+.source-refresh[data-state="passed"]::before { background: var(--accent); }
+.source-refresh[data-state="failed"]::before { background: var(--danger); }
+.source-check.passed strong { color: var(--accent); }
+.source-check.failed strong { color: var(--danger); }
+.source-check time { font-size: .8rem; font-variant-numeric: tabular-nums; }
+
+.source-editor .source-field { margin-top: .75rem; }
+.source-field :is(input, select, textarea) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin-top: .25rem;
+  padding: .45rem .7rem;
+}
+.source-field textarea {
+  resize: vertical;
+  min-height: 5rem;
+  border: 1px solid var(--line);
+  border-radius: .4rem;
+  color: var(--text);
+  background: var(--surface);
+  font-family: ui-monospace, monospace;
+  overflow-wrap: anywhere;
+}
+.source-field textarea:disabled { background: var(--canvas); }
+.source-editor .dialog-actions :first-child { margin-inline-end: auto; }
+@media (max-width: 34rem) {
+  .provider-card .source-actions .button { min-height: 2.75rem; }
+}

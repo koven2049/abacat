@@ -1,0 +1,51 @@
+# Changelog
+
+[简体中文](docs/CHANGELOG.zh.md)
+
+## 0.2.0 - 2026-12-16
+
+- Follow a week of usage in the [Chinese product guide](docs/product.zh.html). Open the HTML file in a browser to try the example offline.
+- Check hourly usage for today and yesterday. Hover over or tap a slice in session and cache charts to see the figures.
+- See totals for all matching sessions alongside the filters. Desktop controls take less space.
+- Compare cache reads and hit rates by model and agent. Expand smaller groups or open matching sessions.
+- Open sessions directly and reuse ledger calculations when switching between sessions or checking cache usage.
+- Open Sessions from desktop navigation or mobile Details. Updated collectors backfill available timing and context counts for the past 90 days and sync them without conversation text.
+- Use the interactive mobile preview without leaving the desktop navigation.
+
+- Add an AI assistant guide that starts with the ZIP for everyday use. Use `status --json` to check dashboard health and usage collection separately.
+- Keep background collection running with an existing HTTPS proxy using `start --origin`. Enabling startup at login saves the current address and port.
+- Attempt to restore the previous managed Mac dashboard if an upgrade fails. Intentionally stopped dashboards stay stopped after upgrades.
+
+- Add OpenCode usage collection, per-model cost breakdowns in daily and mobile views, a language globe icon on Appearance, and automatic SSH discovery of standard CLI and managed dashboard paths.
+- Limit concurrent snapshot uploads, authentication attempts and collection time. Incorrect widget pairing attempts leave the code usable until it expires.
+- Bound log and pricing downloads, check external SQLite sources and restrict local cache and log permissions. Reports filter unsafe terminal text and private model paths without changing aggregate usage.
+
+- Run `node bin/abacat.js start` on macOS, Windows or Ubuntu for a local background dashboard, API and collection. Check it with `status`, stop it with `stop`, or opt in to desktop login startup with `autostart enable`.
+- Long SQLite scans on Node.js 22.15 keep their statement alive during garbage collection. Node.js 24 is recommended.
+
+- **Abacat** (账房猫) now installs only the `abacat` command. [Rerun the installer](docs/maintenance.md#updates-and-removal) to migrate recognized launchers and repair a renamed macOS collector path. Existing data and pairings stay in place. Routine upgrades reuse valid shared launchers without `sudo`. Standard SSH installation paths are recognized automatically.
+
+- The mobile dashboard loads the chart and totals in parallel. After midnight it labels an older snapshot with its actual date and waits for a device's first sync before reporting zero. Returning from Scriptable checks whether pairing succeeded even after the code expires.
+
+- Installation checks the actual CLI, dashboard and PWA files and reports conflicting commands on PATH. The first dashboard preview works before its directory exists. `abacat ui init` and `./manage.sh init` preserve existing passwords, sessions and widget pairing.
+
+- Theme and language changes now apply while usage is loading. Click outside Appearance or press Esc to dismiss it. Switching languages reuses the data already displayed in Prices, Manage and Sources.
+
+- Install the dashboard on a phone, filter usage by device, and compare token shares by agent or model. The optional always-on view works in portrait and landscape.
+- On desktops with an HTTPS dashboard address, **Scan on phone** generates a link and QR code valid for 5 minutes. Phones without an active session still require sign-in.
+- Overview, Details and Always on now share one time range for totals, costs, devices, rankings, breakdowns and charts. Today is the default unless a range was saved. Today and 24 hours plot hourly usage. The 7-day and 30-day views plot daily usage and compare equal periods. Picker choices apply immediately. Tap outside or press Esc to dismiss.
+- The 24-hour view sums reported hours, marks gaps and omits period comparisons. SSH and signed HTTPS snapshots can include hourly agent and model counts in `hourlyTools`. Older hourly totals remain usable without substituting daily breakdowns. The external API is unchanged.
+- The [iPhone Lock Screen widget](docs/iphone-widget.md) replaces hourly Web Push alerts. It shows today's tokens, the latest sync time, the top agent and its leading model. Desktop QR pairing enables rankings by default; on an older paired phone, choose **More → Lock Screen widget → Show rankings** and update the existing Scriptable script. iOS schedules refreshes.
+- Dashboard sessions expire after 7 days of inactivity or 30 days from sign-in, whichever comes first. Refreshes count as activity. Keeping the screen awake alone does not.
+- If a refresh fails, the open mobile view keeps the last successful snapshot and shows a small yellow notice below the sync time. Starting offline shows a reconnect page without saved usage or account data.
+
+## 0.1.0
+
+- Manage read-only tokens and view API examples in the dashboard. Test source paths, scan on demand and add agents that use a supported log format.
+- The dashboard renders usage totals and charts on the server and loads interactive controls on demand.
+- Dependency-free CLI, initial package and installation tooling for macOS and Linux, and an experimental Windows entry.
+- English and Chinese dashboard with dark mode, first-run guidance, stale device status, model detail and data-source discovery.
+- Signed device enrollment and scoped read-only API access. Both SSH and HTTPS snapshot receivers accept windowed updates and keep older dates.
+- Nine collectors share a provider registry. The ledger tracks partial collection and retries incomplete files.
+- Local catalog overrides, cancelable price refresh, and an action to import updated rates.
+- MIT licensing, a bilingual usage guide, and synthetic smoke and benchmarking tools.

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="账房猫 Abacat">
+  <title>账房猫 · Abacat</title>
+  <g fill="#F1FFF9">
+    <path d="M24.062 42.4242L25.55 11.8C26 4.7 29 3.7 34.7 7.7L48.3 17.1Q49.1 17.7 50.6 17.5Q64 15.3 77.4 17.5Q78.9 17.7 79.7 17.1L93.3 7.7C99 3.7 102 4.7 102.45 11.8L103.938 42.4242A12 12 0 0 0 83.309 43.7H44.691A12 12 0 0 0 24.062 42.4242Z"/>
+    <path stroke="#F1FFF9" stroke-linecap="round" stroke-width="3.65" d="M12 40.7L5 38.6M12 47.3L5 49.4M116 40.7L123 38.6M116 47.3L123 49.4"/>
+    <rect x="26.25" y="41.3" width="15.5" height="19.6" rx="7.75"/>
+    <rect x="86.25" y="41.3" width="15.5" height="19.6" rx="7.75"/>
+  </g>
+  <g fill="#062C25">
+    <rect x="44.7" y="26.8" width="7.6" height="11.1" rx="3.8"/>
+    <rect x="75.7" y="26.8" width="7.6" height="11.1" rx="3.8"/>
+    <path d="M58.7 35.6C58.7 38.6 62.4 39.1 64 36.7C65.6 39.1 69.3 38.6 69.3 35.6" fill="none" stroke="#062C25" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.65"/>
+  </g>
+  <path fill="#0A6147" d="M12 68.5A20.5 20.5 0 0 1 22 50.8932V53.05A12 12 0 0 0 46 53.05V49.15A12 12 0 0 0 45.9448 48H82.0552A12 12 0 0 0 82 49.15V53.05A12 12 0 0 0 106 53.05V50.8932A20.5 20.5 0 0 1 116 68.5V101.5A20.5 20.5 0 0 1 95.5 122H32.5A20.5 20.5 0 0 1 12 101.5Z"/>
+  <g fill="#FFFFFF">
+    <rect x="38" y="95" width="13" height="13.5" rx="2.25"/>
+    <rect x="57.5" y="81.5" width="13" height="27" rx="2.25"/>
+    <rect x="77" y="68" width="13" height="40.5" rx="2.25"/>
+  </g>
+</svg>

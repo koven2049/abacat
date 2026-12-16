@@ -1,0 +1,26 @@
+name: New agent support · 新增 Agent
+description: Request usage tracking for another AI coding tool. 希望账房猫统计另一款 AI 编程工具的用量。
+title: "[Agent] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Share public links or synthetic examples only. Keep session logs, prompts and keys private.
+        请只提供公开链接或模拟示例，勿贴会话日志、提示词或密钥。
+  - type: input
+    id: agent
+    attributes:
+      label: Tool name · 工具名称
+      description: Include the edition or version if known. 如有不同版本，请注明你使用的版本。
+    validations:
+      required: true
+  - type: input
+    id: documentation
+    attributes:
+      label: Official website or documentation · 官网或官方文档链接
+  - type: textarea
+    id: source
+    attributes:
+      label: Where can you see usage? · 从哪里能看到用量？
+      description: Mention the OS and any usage screen, local file format or API you know of. 可写操作系统、统计页面、本地文件格式或 API。

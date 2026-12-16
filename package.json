@@ -1,0 +1,38 @@
+{
+  "name": "abacat",
+  "version": "0.2.0",
+  "description": "Local usage ledger and dashboard for AI coding tools",
+  "private": true,
+  "license": "MIT",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=22.15.0"
+  },
+  "bin": {
+    "abacat": "bin/abacat.js"
+  },
+  "files": [
+    "*.js",
+    "bin/",
+    "lib/",
+    "dashboard/",
+    "providers/",
+    ".rsync-exclude",
+    "THIRD_PARTY_NOTICES.md",
+    "scripts/usage.sh",
+    "scripts/init.sh",
+    "manage.sh"
+  ],
+  "scripts": {
+    "verify": "npm run check && npm test && npm run test:package",
+    "verify:full": "npm run verify && npm run test:browser",
+    "check": "node scripts/check.js",
+    "test": "node --test test/*.test.js",
+    "test:browser": "node test/perf/bench/run.js --smoke",
+    "bench": "node test/perf/bench/run.js",
+    "test:package": "node scripts/smoke-package.js"
+  },
+  "devDependencies": {
+    "playwright": "1.65.2"
+  }
+}
