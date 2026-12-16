@@ -17,13 +17,13 @@ Check a deployment
 Install or update
   deploy-client USER@HOST   Install or update a Mac client over SSH
   init [--password-stdin]   Install and start the dashboard on this Mac
-  stage [--dry-run]          Prepare a dashboard package on this Mac
+  stage [--dry-run]         Prepare a dashboard package on this Mac
   deploy-local              Update this Mac's dashboard from the current commit
+  deploy-ui [--dry-run]     Update only the dashboard in config/deploy.cfg
   deploy                    Update the dashboard in config/deploy.cfg over SSH
 
-Preview: ./manage.sh deploy-client user@host -d
 In the dashboard directory: start | stop | restart | logs | changepw
-More options: ./manage.sh deploy-local -h or docs/dashboard-deploy.md
+More: ./manage.sh COMMAND -h (-d previews) or docs/dashboard-deploy.md
 USAGE
 }
 
@@ -55,6 +55,15 @@ Use --dry-run to preview files or --recover to retry an incomplete rollback.
 USAGE
 }
 
+deploy_ui_usage() {
+    cat <<'USAGE'
+Usage: ./manage.sh deploy-ui [-d | --dry-run]
+
+Update only the remote dashboard in config/deploy.cfg over SSH.
+Skips shared CLI updates even when install_global = true.
+USAGE
+}
+
 status_usage() {
     cat <<'USAGE'
 Usage: ./manage.sh status [--json | USER@HOST]
@@ -81,6 +90,10 @@ case "${1:-}" in
     deploy-local)
         case "$#:${2:-}" in
             2:-h|2:--help|2:help) deploy_local_usage; exit 0 ;;
+        esac ;;
+    deploy-ui)
+        case "$#:${2:-}" in
+            2:-h|2:--help|2:help) deploy_ui_usage; exit 0 ;;
         esac ;;
     deploy-client)
         source "$DEPLOY_DIR/remote.sh"
@@ -1049,6 +1062,10 @@ case "$#:${1:-}:${2:-}" in
     1:deploy:|2:deploy:*)
         source "$DEPLOY_DIR/remote.sh"
         cmd_deploy "${2:-}"
+        ;;
+    1:deploy-ui:|2:deploy-ui:*)
+        source "$DEPLOY_DIR/remote.sh"
+        cmd_deploy_ui "${2:-}"
         ;;
     1:deploy-local:|2:deploy-local:*) cmd_deploy_local "${2:-}" ;;
     1:init:|2:init:--password-stdin) shift; cmd_init "$@" ;;

@@ -2,9 +2,9 @@
 
 [简体中文](docs/CHANGELOG.zh.md)
 
-## 0.2.0 - 2026-12-16
+## 1.0.0 - 2026-12-16
 
-- Follow a week of usage in the [Chinese product guide](docs/product.zh.html). Open the HTML file in a browser to try the example offline.
+- Explore a week of usage in the [English](docs/product.html) or [Chinese](docs/product.zh.html) product guide. Download the HTML file and open it in a browser to try the charts offline.
 - Check hourly usage for today and yesterday. Hover over or tap a slice in session and cache charts to see the figures.
 - See totals for all matching sessions alongside the filters. Desktop controls take less space.
 - Compare cache reads and hit rates by model and agent. Expand smaller groups or open matching sessions.

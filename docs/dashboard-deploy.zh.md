@@ -194,8 +194,9 @@ plan="$(./manage.sh install-daemon --rollback)" && /bin/bash -c "$plan"
 | --- | --- | --- |
 | 看板主机的源码目录 | `./manage.sh deploy-local --dry-run` | `./manage.sh deploy-local` |
 | 开发机的源码目录 | `./manage.sh deploy --dry-run` | `./manage.sh deploy` |
+| 开发机的源码目录（仅看板 UI） | `./manage.sh deploy-ui --dry-run` | `./manage.sh deploy-ui` |
 
-本机部署前请提交源码，跨机部署前请将版本推送到 `main`。升级时，源码目录需要包含当前已安装版本和目标版本的 Git 历史。缺少旧版本时，请先从原仓库获取对应提交。
+跨机仅更新看板 UI、不更新共享命令行工具时，使用 `./manage.sh deploy-ui`。本机部署前请提交源码，跨机部署前请将版本推送到 `main`。升级时，源码目录需要包含当前已安装版本和目标版本的 Git 历史。缺少旧版本时，请先从原仓库获取对应提交。
 
 升级结束后，在看板主机运行 `./manage.sh status`。运行中的看板应显示 `Health: OK`。手动停用的看板升级后仍保持停用。
 

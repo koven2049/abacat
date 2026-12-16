@@ -364,6 +364,7 @@ try {
     ["auth_epoch", "id", "generation"], ["password", "id", "salt", "hash"],
     ["sessions", "digest", "expires_at", "last_seen_at"], ["widget_access", "id", "generation", "digest"],
   ];
+  if (schema[2]?.at(-1) === "role") expected[2].push("role");
   if (schema.at(-1)?.at(-1) === "leaders") expected.at(-1).push("leaders");
   if (extra || JSON.stringify(schema) !== JSON.stringify(expected)) process.exit(1);
   if (action === "remove") {

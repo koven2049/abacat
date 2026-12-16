@@ -50,14 +50,16 @@ check_remote_host() {
     fi
 }
 
-cmd_deploy() {
-    local env ssh_target remote_path install_global mode=apply revision
+_cmd_deploy() {
+    local ui_only="$1" env ssh_target remote_path install_global mode=apply revision
+    shift
     case "${1:-}" in
         -d|--dry-run) mode=preview ;;
         '') ;;
-        *) usage >&2; return 2 ;;
+        *) if [[ "$ui_only" == true ]]; then deploy_ui_usage >&2; else usage >&2; fi; return 2 ;;
     esac
     load_deploy_target || return 1
+    if [[ "$ui_only" == true ]]; then install_global=false; fi
     revision="$(git -C "$ROOT" rev-parse --verify HEAD)"
     [[ "$revision" =~ ^[0-9a-f]{40}$ && -f "$ROOT/.rsync-exclude" ]] ||
         { log_error "Missing release commit or .rsync-exclude."; return 1; }
@@ -125,4 +127,12 @@ if [[ "$4" == true ]]; then
     }
 fi
 REMOTE
+}
+
+cmd_deploy() {
+    _cmd_deploy false "$@"
+}
+
+cmd_deploy_ui() {
+    _cmd_deploy true "$@"
 }

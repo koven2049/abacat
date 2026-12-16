@@ -26,7 +26,7 @@
       </a>
       <div class="topbar-actions">
         <details id="appearance" class="appearance">
-          <summary class="button quiet" aria-label="外观与语言" data-en-aria-label="Appearance and language"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3.6 9h16.8M3.6 15h16.8"/></svg><span data-en="Appearance">外观</span></summary>
+          <summary class="button quiet" aria-label="外观与语言" data-en-aria-label="Appearance and language"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3.6 9h16.8M3.6 15h16.8"/></svg><span data-en="Appearance">外观</span></summary>
           <div class="appearance-panel">
             <label><span data-en="Language">语言</span><select id="language"><option value="en">English</option><option value="zh-CN">简体中文</option></select></label>
             <label><span data-en="Theme">主题</span><select id="theme"><option value="system" data-en="System">跟随系统</option><option value="light" data-en="Light">浅色</option><option value="dark" data-en="Dark">深色</option></select></label>
@@ -43,7 +43,10 @@
           <label for="password" data-en="Password">密码</label>
           <input id="password" name="password" type="password" autocomplete="current-password" required>
           <p id="login-error" class="field-error" role="alert" hidden></p>
-          <button id="login-button" class="button primary" type="submit" data-en="Sign in">登录</button>
+          <div class="login-actions">
+            <button id="login-button" class="button primary" type="submit" data-en="Sign in">登录</button>
+            <button id="anonymous-login" class="button" type="button" data-en="Anonymous sign-in" hidden>匿名登录</button>
+          </div>
         </form>
         <div id="password-setup" hidden>
           <p data-en="Run this command in a new terminal on the computer hosting the dashboard.">在运行看板的电脑上新开一个终端，执行下方命令设置密码。</p>

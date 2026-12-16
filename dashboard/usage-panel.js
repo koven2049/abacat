@@ -220,7 +220,7 @@ function toolTable(source, format) {
     toolRow(tool.name, tool, `${source.id}/${tool.id}`)).join("")}</tbody>${footer}</table></div>`;
 }
 
-function deviceCard(source, from, to, format) {
+function deviceCard(source, from, to, format, readonly = false) {
   const { t, time } = format;
   const media = { local: t("本机", "Local"), peer: "SSH", https: "HTTPS" }[source.kind];
   const meta = [];
@@ -232,10 +232,10 @@ function deviceCard(source, from, to, format) {
   const waiting = source.state === "waiting";
   const state = waiting ? t("等待首次同步", "Waiting for first sync") : source.stale
     ? t("离线期间的用量尚未同步。", "Usage while offline has not been synced.") : label;
-  const empty = `<div class="source-empty"><p>${state}</p>${waiting ? copyCommand(source.kind === "local" ? "abacat ledger sync" : "abacat peers setup", t) : ""}</div>`;
+  const empty = `<div class="source-empty"><p>${state}</p>${waiting && !readonly ? copyCommand(source.kind === "local" ? "abacat ledger sync" : "abacat peers setup", t) : ""}</div>`;
   const details = meta.length ? `<div class="source-meta">${meta.join('<span class="separator">·</span>')}</div>` : "";
-  const rename = deviceButton("rename", source, t("重命名", "Rename"), t(`重命名 ${source.name}`, `Rename ${source.name}`));
-  const hide = deviceButton("hide", source, t("隐藏", "Hide"), t(`隐藏 ${source.name}`, `Hide ${source.name}`));
+  const rename = readonly ? "" : deviceButton("rename", source, t("重命名", "Rename"), t(`重命名 ${source.name}`, `Rename ${source.name}`));
+  const hide = readonly ? "" : deviceButton("hide", source, t("隐藏", "Hide"), t(`隐藏 ${source.name}`, `Hide ${source.name}`));
   const sessions = `<button class="button quiet" type="button" ${sessionAttributes("device", source.id, source.name, t)}>${t("会话", "Sessions")}</button>`;
   const content = source.state === "ready" && source.tools.length ? toolTable(source, format) : empty;
   return `<section class="source" aria-label="${escapeHTML(source.name)}"><header class="source-header">` +
@@ -272,7 +272,7 @@ function rankPanel(id, items, format, kind, tokens) {
   };
 }
 
-function renderUsagePanel(result, { language = "en", device = "", preset = "" } = {}) {
+function renderUsagePanel(result, { language = "en", device = "", preset = "", readonly = false } = {}) {
   if (!templates.has(language)) language = "en";
   const { sources, from = result.date, to = result.date, today = to, autoRefreshSeconds = 0 } = result;
   const { timezone, lastSync } = result;
@@ -340,6 +340,8 @@ function renderUsagePanel(result, { language = "en", device = "", preset = "" } 
       deviceChoices(visible, language).map((source) =>
         `<option value="${escapeHTML(source.id)}"${source.id === activeDevice ? " selected" : ""}>${escapeHTML(source.name)}</option>`).join("") },
     "usage-timezone": { attrs: { hidden: !timezone }, content: timezone ? t("日期时区", "Date timezone") + " " + escapeHTML(timezone) : "" },
+    "collect-now": { attrs: { hidden: readonly } },
+    "add-device": { attrs: { hidden: readonly } },
     "usage-date": { attrs: { value: from, max: today } },
     "usage-date-end": { attrs: { value: to, max: today } },
     "usage-data": { attrs: { hidden: false } },
@@ -381,19 +383,19 @@ function renderUsagePanel(result, { language = "en", device = "", preset = "" } 
     ...rankPanel("model-rank", modelsByTokens, format, "model", totalTokens),
     "model-coverage": { attrs: { hidden: !modelNotice }, content: modelNotice },
     "source-list-title": { attrs: { hidden: !scope.length } },
-    "source-list": { content: scope.map((source) => deviceCard(source, from, to, format)).join("") },
+    "source-list": { content: scope.map((source) => deviceCard(source, from, to, format, readonly)).join("") },
     "no-sources": { attrs: { hidden: Boolean(visible.length) } },
-    "usage-empty-message": { content: hidden.length ? t("所有设备已隐藏。", "All devices are hidden.") : t("暂无设备用量。", "No device usage yet.") },
-    "empty-commands": { content: visible.length || hidden.length ? "" : ["abacat ledger sync", "abacat peers setup"].map((command) => copyCommand(command, t)).join("") },
-    "hidden-devices": { attrs: { hidden: !hidden.length } },
-    "hidden-count": { content: escapeHTML(exact(hidden.length)) },
-    "hidden-list": { content: hidden.map((source) => `<li><span>${escapeHTML(source.name)}</span>${deviceButton("restore", source, t("恢复显示", "Show device"),
+    "usage-empty-message": { content: !readonly && hidden.length ? t("所有设备已隐藏。", "All devices are hidden.") : t("暂无设备用量。", "No device usage yet.") },
+    "empty-commands": { content: readonly || visible.length || hidden.length ? "" : ["abacat ledger sync", "abacat peers setup"].map((command) => copyCommand(command, t)).join("") },
+    "hidden-devices": { attrs: { hidden: readonly || !hidden.length } },
+    "hidden-count": { content: escapeHTML(exact(readonly ? 0 : hidden.length)) },
+    "hidden-list": { content: readonly ? "" : hidden.map((source) => `<li><span>${escapeHTML(source.name)}</span>${deviceButton("restore", source, t("恢复显示", "Show device"),
       t(`恢复显示 ${source.name}`, `Show ${source.name}`))}</li>`).join("") },
   };
   const markup = renderTemplate(templates.get(language)
     .replace(/(data-preset="([^"]+)") aria-pressed="(?:true|false)"/g, (_, attr, candidate) => `${attr} aria-pressed="${candidate === preset}"`), changes);
   return { from, to, today, timezone, autoRefreshSeconds, activeDevice,
-    devices: sources.map(({ id, name, stale, hidden }) => ({ id, name, stale, hidden })), markup };
+    devices: (readonly ? visible : sources).map(({ id, name, stale, hidden }) => ({ id, name, stale, hidden })), markup };
 }
 
 module.exports = { renderUsagePanel };

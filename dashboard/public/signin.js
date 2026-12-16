@@ -1,4 +1,6 @@
 const loginForm = byId("login-form");
+const anonymousButton = byId("anonymous-login");
+const allowAnonymous = settings.dataset.allowAnonymous === "true";
 let setupRequired = settings.dataset.initialSession === "setup";
 
 function showLogin(needsSetup = false) {
@@ -6,6 +8,7 @@ function showLogin(needsSetup = false) {
   byId("login-title").textContent = setupRequired ? t("设置密码", "Set a password") : t("登录", "Sign in");
   byId("password-setup").hidden = !setupRequired;
   loginForm.hidden = setupRequired;
+  if (anonymousButton) anonymousButton.hidden = setupRequired || !allowAnonymous;
   if (setupRequired) showCommand(byId("setup-command"), "abacat ui init");
   else byId("setup-command").replaceChildren();
   byId("login").hidden = false;
@@ -55,6 +58,30 @@ loginForm.addEventListener("submit", async (event) => {
     setBusy(loginForm, false);
     byId("login-button").textContent = t("登录", "Sign in");
     if (!setupRequired) input.focus();
+  }
+});
+
+if (anonymousButton) anonymousButton.addEventListener("click", async () => {
+  setFieldError(loginForm, "");
+  setBusy(loginForm, true);
+  anonymousButton.textContent = t("登录中…", "Signing in…");
+  try {
+    await api("/login/anonymous", { method: "POST", body: {} });
+    location.reload();
+  } catch (error) {
+    if (error.code === "PASSWORD_SETUP_REQUIRED") {
+      showLogin(true);
+      byId("setup-recheck").focus();
+      return;
+    }
+    const message = {
+      429: t("尝试次数过多，请稍后再试。", "Too many attempts. Try again later."),
+      503: t("服务暂时无法登录，请稍后再试。", "Sign-in is temporarily unavailable. Try again later."),
+    }[error.status];
+    setFieldError(loginForm, issue(error, message ?? t("匿名登录失败，请稍后重试。", "Couldn't sign in anonymously. Try again.")));
+  } finally {
+    setBusy(loginForm, false);
+    anonymousButton.textContent = t("匿名登录", "Anonymous sign-in");
   }
 });
 

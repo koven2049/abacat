@@ -310,7 +310,7 @@ export function createUsageView(deps) {
     if (control.dataset.sessionEntry && panel) {
       return drillDown(desktopSessionFilters(panel, control.dataset), restoreSessionControl(control));
     }
-    if (control.dataset.deviceAction) return deviceAction(control);
+    if (control.dataset.deviceAction) return deps.isGuest?.() ? undefined : deviceAction(control);
     if (control.dataset.copyCommand) return copyCommand(control);
     if (control.dataset.preset) {
       setDateForm(false);

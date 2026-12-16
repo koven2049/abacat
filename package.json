@@ -1,6 +1,6 @@
 {
   "name": "abacat",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "description": "Local usage ledger and dashboard for AI coding tools",
   "private": true,
   "license": "MIT",

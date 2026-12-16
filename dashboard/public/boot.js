@@ -1,4 +1,8 @@
-const management = ["#settings", "#sources"].includes(location.hash);
+const guest = document.documentElement.dataset.initialSession === "guest";
+if (guest && !["", "#usage", "#sessions", "#prices", "#mobile"].includes(location.hash)) {
+  history.replaceState(null, "", "#usage");
+}
+const management = !guest && ["#settings", "#sources"].includes(location.hash);
 const compact = matchMedia("(max-width: 47.99rem), (pointer: coarse) and (max-height: 33rem)");
 const phone = matchMedia("(max-width: 47.99rem), (pointer: coarse), (display-mode: standalone)");
 const mobileRoute = () => location.hash === "#mobile" ? phone.matches || navigator.standalone === true
@@ -61,10 +65,13 @@ function prepare(hash, locale, filters) {
     preload("mobile-usage.mjs", "mobile-chart.mjs", "usage-days.mjs", "usage-math.mjs", "session-format.mjs");
     if (!mobile) preload("mobile.js");
   } else if (hash === "#settings") {
-    start("/device-sync");
-    start("/tokens");
-  } else if (hash === "#sources") start("/sources");
-  else if (hash === "#prices") start("/prices?q=&limit=40&offset=0&includeRefresh=1&review=all");
+    if (!guest) {
+      start("/device-sync");
+      start("/tokens");
+    }
+  } else if (hash === "#sources") {
+    if (!guest) start("/sources");
+  } else if (hash === "#prices") start("/prices?q=&limit=40&offset=0&review=all" + (guest ? "" : "&includeRefresh=1"));
   else start("/usage?format=panel&lang=" + locale + "&preset=7d");
   return requests;
 }
@@ -72,8 +79,9 @@ const requests = prepare(mobile ? "#mobile" : location.hash, language);
 const ready = new Promise((resolve) => {
   document.addEventListener("DOMContentLoaded", resolve, { once: true });
 });
-if (!mobile && location.protocol === "https:") ready.then(() => {
+if (!guest && !mobile && location.protocol === "https:") ready.then(() => {
   const button = document.getElementById("phone-qr");
+  if (!button) return;
   button.hidden = false;
   button.onclick = async () => {
     button.disabled = true;

@@ -49,7 +49,8 @@ const passphraseStdinOption = `  --passphrase-stdin  Read one passphrase line fr
 const commandHelp = {
   serve: `Usage: ${command} serve [--port PORT] [--origin HTTPS_ORIGIN]
        [--data-dir DIR] [--trusted-proxy] [--enable-external-api]
-       [--auto-refresh-seconds N] [--stale-after-seconds N]
+       [--allow-anonymous] [--auto-refresh-seconds N]
+       [--stale-after-seconds N]
 
 Start the web dashboard on 127.0.0.1. It reads the local usage ledger and
 received snapshots. Press Ctrl+C to stop.
@@ -61,6 +62,8 @@ ${originOption}
 ${dataDirOption}
 ${proxyOption}
   --enable-external-api  Enable scoped bearer-token reads (default: off).
+  --allow-anonymous      Allow read-only guest sign-in for usage, sessions,
+                         prices, and mobile view (default: off).
   --auto-refresh-seconds N  Browser refresh interval (0/off or 5–86400).
   --stale-after-seconds N   Mark devices stale after N seconds (default: 7200).
   -h, --help             Show this help.
@@ -193,7 +196,7 @@ Example:
 
 const publicOptions = {
   serve: ["port", "origin", "data-dir", "trusted-proxy", "enable-external-api",
-    "auto-refresh-seconds", "stale-after-seconds"],
+    "allow-anonymous", "auto-refresh-seconds", "stale-after-seconds"],
   init: ["stdin", "data-dir"],
   changepw: ["stdin", "data-dir"],
   token: ["name", "scope", "expires-days", "data-dir"],
@@ -272,6 +275,7 @@ async function run(args) {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
     port: { type: "string" }, origin: { type: "string" }, "data-dir": { type: "string" },
     "trusted-proxy": { type: "boolean" }, "enable-external-api": { type: "boolean" },
+    "allow-anonymous": { type: "boolean" },
     "auto-refresh-seconds": { type: "string" }, "stale-after-seconds": { type: "string" },
     name: { type: "string" }, scope: { type: "string", multiple: true }, "expires-days": { type: "string" },
     stdin: { type: "boolean" }, "passphrase-stdin": { type: "boolean" }, help: { type: "boolean", short: "h" },
@@ -325,7 +329,9 @@ async function run(args) {
     const server = action === "serve"
       ? require("./server.js").createServer({
         dataDir, origin, revision: readRevision(), trustedProxy,
-        enableExternalApi: values["enable-external-api"], autoRefreshSeconds, staleAfterSeconds,
+        enableExternalApi: values["enable-external-api"],
+        allowAnonymous: values["allow-anonymous"],
+        autoRefreshSeconds, staleAfterSeconds,
       })
       : require("./transfer.js").createReceiver({ dataDir, origin, trustedProxy });
     server.once("error", (error) => {

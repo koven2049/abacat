@@ -1,6 +1,8 @@
 export function startDashboard(requests, appearance, startup = {}) {
   initialRequests = requests;
-  const views = ["usage", "sessions", "prices", "sources", "settings", "mobile"].map(byId);
+  const guest = settings.dataset.initialSession === "guest";
+  const allowedIds = guest ? ["usage", "sessions", "prices", "mobile"] : ["usage", "sessions", "prices", "sources", "settings", "mobile"];
+  const views = allowedIds.map(byId).filter(Boolean);
   const pages = new Map();
   const stylesheets = new Map();
   const pageTypes = {
@@ -68,7 +70,11 @@ export function startDashboard(requests, appearance, startup = {}) {
     const version = ++routeVersion;
     if (version > 1) initialRequests?.clear();
     if (focusTitle) byId("appearance").open = false;
-    const view = views.find((section) => location.hash === `#${section.id}`) ?? views[0];
+    let view = views.find((section) => location.hash === `#${section.id}`);
+    if (!view) {
+      if (guest && location.hash && location.hash !== "#usage") history.replaceState(null, "", "#usage");
+      view = views[0];
+    }
     const { id } = view;
     if (id !== "sessions") sessionIntent = undefined;
     // On first entry, overlap the data request with the page module and styles.
@@ -199,13 +205,14 @@ export function startDashboard(requests, appearance, startup = {}) {
     language: () => locale,
     generation: () => authGeneration,
     isAuthenticated: () => authenticated,
+    isGuest: () => guest,
     initialCache: startup.initialCache, usageOrigin: startup.usageOrigin,
     openSessions: (intent) => {
       sessionIntent = intent;
       location.hash = "#sessions";
     },
-    startCollection: (reprice) => runAction("collect", reprice),
-    openEnrollment: (anchor) => runAction("enroll", anchor),
+    startCollection: (reprice) => (guest ? undefined : runAction("collect", reprice)),
+    openEnrollment: (anchor) => (guest ? undefined : runAction("enroll", anchor)),
     updateOperationControls: () => actions?.updateControls(),
   };
 

@@ -173,7 +173,14 @@ function setDevice(file, id, change) {
 }
 
 // Installers can check every bundled asset before opening a database or a socket.
-function prepareDashboard() {
+function stripGuestDashboard(html) {
+  return html
+    .replace(/\s*<a href="#(?:sources|settings)"[^>]*>[^<]*<\/a>/g, "")
+    .replace(/\s*<button id="phone-qr"[^>]*>[^<]*<\/button>/g, "")
+    .replace(/\s*<section id="(?:sources|settings)"[\s\S]*?<\/section>/g, "");
+}
+
+function prepareDashboard({ allowAnonymous = false } = {}) {
   const assetHash = createHash("sha256");
   const bootstrap = fs.readFileSync(path.join(publicDir, "boot.js"), "utf8");
   const bootstrapHash = createHash("sha256").update(bootstrap).digest("base64");
@@ -200,19 +207,23 @@ function prepareDashboard() {
   const dashboard = readTemplate("index.html")
     .replace('data-asset-prefix=""', `data-asset-prefix="${assetPrefix}"`)
     .replace("<!-- DASHBOARD_BOOT -->", () => `<script>${bootstrap}</script>`);
+  const guestDashboard = stripGuestDashboard(dashboard);
   const signin = readTemplate("signin.html");
-  const landing = Object.fromEntries(["active", "anonymous", "setup"].map((state) => {
-    const template = state === "active" ? dashboard : signin;
-    const html = template.replace('data-initial-session="unknown"', 'data-initial-session="' + state + '"');
+  const landing = Object.fromEntries(["active", "guest", "anonymous", "setup"].map((state) => {
+    const template = state === "active" ? dashboard : state === "guest" ? guestDashboard : signin;
+    const replacement = state === "active" || state === "guest"
+      ? `data-initial-session="${state}"`
+      : `data-initial-session="${state}" data-allow-anonymous="${allowAnonymous ? "true" : "false"}"`;
+    const html = template.replace('data-initial-session="unknown"', replacement);
     return [state, prepareAsset(Buffer.from(html), "text/html; charset=utf-8", 11)];
   }));
   return { files, assetPrefix, landing, activeCsp };
 }
 
 function createServer({ dataDir, origin, revision = null, trustedProxy = false, enableExternalApi = false,
-  autoRefreshSeconds = 0, staleAfterSeconds, collection = createCollection() }) {
-  const { files, assetPrefix, landing, activeCsp } = prepareDashboard();
-  const auth = createAuth({ dataDir, origin, trustedProxy });
+  allowAnonymous = false, autoRefreshSeconds = 0, staleAfterSeconds, collection = createCollection() }) {
+  const { files, assetPrefix, landing, activeCsp } = prepareDashboard({ allowAnonymous });
+  const auth = createAuth({ dataDir, origin, trustedProxy, allowAnonymous });
   const settings = path.join(dataDir, "devices.json");
   const deviceSync = createDeviceSync({ dataDir, origin, staleAfterSeconds, readPrefs: () => readDeviceSettings(settings) });
   const sourceChecks = createSourceChecks(dataDir);
@@ -361,10 +372,11 @@ function createServer({ dataDir, origin, revision = null, trustedProxy = false, 
     if ((method === "GET" || method === "HEAD") && (pathname === "/" || staleWidget || Object.hasOwn(files, pathname))) {
       const entrypoint = pathname === "/";
       context.path = entrypoint ? "/" : "/assets";
-      const active = entrypoint && auth.authenticated(req);
+      const role = entrypoint ? auth.session(req) : null;
+      const active = role === "admin" || role === "guest";
       if (active) res.setHeader("Content-Security-Policy", activeCsp);
       const file = entrypoint
-        ? landing[active ? "active" : auth.setupRequired() ? "setup" : "anonymous"]
+        ? landing[role === "admin" ? "active" : role === "guest" ? "guest" : auth.setupRequired() ? "setup" : "anonymous"]
         : files[staleWidget || pathname];
       const accept = req.headers["accept-encoding"];
       const encoding = file.br && acceptsEncoding(accept, "br") ? "br"
@@ -427,8 +439,13 @@ function createServer({ dataDir, origin, revision = null, trustedProxy = false, 
     }
     if (method === "GET" && pathname === prefix + "/session") {
       context.path = pathname;
-      const authenticated = auth.authenticated(req);
-      return json(res, 200, { authenticated, setupRequired: !authenticated && auth.setupRequired() });
+      const role = auth.session(req);
+      return json(res, 200, {
+        authenticated: Boolean(role),
+        setupRequired: !role && auth.setupRequired(),
+        ...(allowAnonymous ? { allowAnonymous: true } : {}),
+        ...(role === "guest" ? { role: "guest" } : {}),
+      });
     }
     if (!["GET", "HEAD"].includes(method) && !auth.acceptsMutation(req)) {
       throw new HttpError(403, "请从看板页面发起操作。");
@@ -439,29 +456,19 @@ function createServer({ dataDir, origin, revision = null, trustedProxy = false, 
       if (!await auth.login(req, res, password)) throw new HttpError(401, "密码不正确。");
       return json(res, 200, { authenticated: true });
     }
-    if (!auth.authenticated(req)) throw new HttpError(401, "请先登录。");
-    if (method === "POST" && pathname === prefix + "/mobile-link") {
+    if (method === "POST" && pathname === prefix + "/login/anonymous") {
       context.path = pathname;
-      if (!transport.secure || req.url !== pathname || req.headers.authorization !== undefined) {
-        throw new HttpError(403, "Use the dashboard HTTPS session.");
-      }
-      mobileLinkLimit(transport.client, 12);
-      mobileLinks ??= createMobileLinks();
-      return json(res, 200, mobileLinks.issuePair(transport.origin), req.headers["accept-encoding"] ?? "");
+      if (!allowAnonymous) throw new HttpError(404, "找不到该接口。");
+      if (!auth.loginAnonymous(req, res)) throw new HttpError(503, "暂时无法匿名登录，请稍后再试。");
+      return json(res, 200, { authenticated: true, role: "guest" });
     }
-
-    if (method === "POST" && [prefix + "/logout", prefix + "/sessions/revoke"].includes(pathname)) {
+    const role = auth.session(req);
+    if (!role) throw new HttpError(401, "请先登录。");
+    const isGuest = role === "guest";
+    if (method === "POST" && pathname === prefix + "/logout") {
       context.path = pathname;
-      const all = pathname.endsWith("/revoke");
-      auth.logout(req, res, { all });
-      if (all) enrollment.clear();
+      auth.logout(req, res, { all: false });
       return json(res, 200, { authenticated: false });
-    }
-    const sourceAction = pathname.match(/^\/api\/v1\/sources\/(scan|test|config)$/)?.[1];
-    if (sourceAction && method === (sourceAction === "config" ? "PUT" : "POST")) {
-      context.path = pathname;
-      const check = await sourceChecks.request(sourceAction, await readObject(req));
-      return json(res, 200, check ?? readers("sources", url), req.headers["accept-encoding"] ?? "");
     }
     if (method === "GET" && (pathname === prefix + "/usage/sessions" || pathname === prefix + "/usage/cache")) {
       context.path = pathname;
@@ -482,6 +489,7 @@ function createServer({ dataDir, origin, revision = null, trustedProxy = false, 
     }
     const reader = pathname.slice(prefix.length + 1);
     if (method === "GET" && pathname.startsWith(prefix + "/") && externalScopes.has(reader)) {
+      if (isGuest && reader === "sources") throw new HttpError(403, "匿名模式下不允许此操作。");
       context.path = pathname;
       const format = reader === "usage" && url.searchParams.get("format");
       const panel = format === "panel";
@@ -491,16 +499,42 @@ function createServer({ dataDir, origin, revision = null, trustedProxy = false, 
         const language = url.searchParams.get("lang") === "zh-CN" ? "zh-CN" : "en";
         const device = url.searchParams.get("device") ?? "";
         result = renderUsagePanel(result, {
-          language, device, preset: url.searchParams.get("preset") ?? "",
+          language, device, preset: url.searchParams.get("preset") ?? "", readonly: isGuest,
         });
+      } else if (isGuest && reader === "usage" && Array.isArray(result.sources)) {
+        result = { ...result, sources: result.sources.filter((source) => !source.hidden) };
       }
-      if (reader === "prices" && url.searchParams.get("includeRefresh") === "1") {
+      if (!isGuest && reader === "prices" && url.searchParams.get("includeRefresh") === "1") {
         result.refresh = refreshWithReprice();
       }
       return json(res, 200, result, req.headers["accept-encoding"] ?? "", {
         brotli: panel || format === "mobile",
         replacer: format === "mobile" && url.searchParams.get("cache") === "counts" ? countsReplacer : undefined,
       });
+    }
+    if (isGuest) {
+      throw new HttpError(403, "匿名模式下不允许此操作。");
+    }
+    if (method === "POST" && pathname === prefix + "/mobile-link") {
+      context.path = pathname;
+      if (!transport.secure || req.url !== pathname || req.headers.authorization !== undefined) {
+        throw new HttpError(403, "Use the dashboard HTTPS session.");
+      }
+      mobileLinkLimit(transport.client, 12);
+      mobileLinks ??= createMobileLinks();
+      return json(res, 200, mobileLinks.issuePair(transport.origin), req.headers["accept-encoding"] ?? "");
+    }
+    if (method === "POST" && pathname === prefix + "/sessions/revoke") {
+      context.path = pathname;
+      auth.logout(req, res, { all: true });
+      enrollment.clear();
+      return json(res, 200, { authenticated: false });
+    }
+    const sourceAction = pathname.match(/^\/api\/v1\/sources\/(scan|test|config)$/)?.[1];
+    if (sourceAction && method === (sourceAction === "config" ? "PUT" : "POST")) {
+      context.path = pathname;
+      const check = await sourceChecks.request(sourceAction, await readObject(req));
+      return json(res, 200, check ?? readers("sources", url), req.headers["accept-encoding"] ?? "");
     }
     if (pathname === prefix + "/collect" && ["GET", "POST"].includes(method)) {
       context.path = pathname;

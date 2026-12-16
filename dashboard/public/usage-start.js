@@ -1,5 +1,3 @@
-const interactiveRoute = (hash) => ["#prices", "#sources", "#settings", "#sessions", "#mobile"].includes(hash);
-
 function controlKey(element) {
   if (element.id) return "#" + CSS.escape(element.id);
   const keys = ["deviceAction", "deviceId", "preset", "copyCommand", "sessionEntry", "sessionId"];
@@ -18,6 +16,9 @@ function controlPosition(element) {
 
 export async function startDashboard(requests, appearance, { prepare } = {}) {
   initialRequests = requests;
+  const guest = settings.dataset.initialSession === "guest";
+  const interactiveRoute = (hash) => (guest ? ["#prices", "#sessions", "#mobile"]
+    : ["#prices", "#sources", "#settings", "#sessions", "#mobile"]).includes(hash);
   const view = byId("usage");
   const listeners = new AbortController();
   const { signal } = listeners;
@@ -113,6 +114,10 @@ export async function startDashboard(requests, appearance, { prepare } = {}) {
     byId("usage-title").focus();
   }, { signal });
   window.addEventListener("hashchange", () => {
+    if (guest && location.hash && location.hash !== "#usage" && !interactiveRoute(location.hash)) {
+      history.replaceState(null, "", "#usage");
+      return;
+    }
     if (interactiveRoute(location.hash)) activate();
   }, { signal });
 

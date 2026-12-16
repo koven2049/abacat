@@ -738,7 +738,7 @@ test("management help stays short and requires no instance configuration", { ski
   const manager = path.join(checkout, "manage.sh");
   fs.mkdirSync(path.join(checkout, "config"));
   fs.writeFileSync(path.join(checkout, "config/instance.env"), "INVALID=1\n");
-  for (const args of [[], ["status"], ["deploy-client"], ["init"], ["stage"], ["deploy-local"]]) {
+  for (const args of [[], ["status"], ["deploy-client"], ["init"], ["stage"], ["deploy-local"], ["deploy-ui"]]) {
     const help = run(manager, ...args, "-h");
     assert.equal(help.status, 0, help.stderr);
     assert.equal(help.stdout, run(manager, ...args, "--help").stdout);
@@ -748,6 +748,7 @@ test("management help stays short and requires no instance configuration", { ski
     if (!args.length) {
       assert.match(help.stdout, /status/);
       assert.match(help.stdout, /deploy-client/);
+      assert.match(help.stdout, /deploy-ui \[--dry-run\]/);
       assert.match(help.stdout, /init \[--password-stdin\]/);
       assert.match(help.stdout, /stage \[--dry-run\]/);
     }
@@ -1287,6 +1288,19 @@ if [[ "$*" != *--dry-run* && -n "$SHARED_RESULT" ]]; then exit "$SHARED_RESULT";
   const sharedFailed = deploy();
   assert.equal(sharedFailed.status, 27);
   assert.match(sharedFailed.stderr, /Dashboard deployment succeeded. The shared CLI update failed./);
+  const deployUi = (...args) => run("-c",
+    'set -eu; ROOT="$1"; source "$2"; shift 2; log_error() { echo "$*" >&2; }; deploy_ui_usage() { echo "Usage: deploy-ui"; }; cmd_deploy_ui "$@"',
+    "test", checkout, path.join(root, "dashboard/deploy/remote.sh"), ...args);
+  fs.writeFileSync(trace, "");
+  const uiPreview = deployUi("-d");
+  assert.equal(uiPreview.status, 0, uiPreview.stderr);
+  assert.match(uiPreview.stdout, /Shared CLI: false\./);
+  assert.equal(fs.readFileSync(trace, "utf8"), "deploy-local --dry-run\n");
+  fs.writeFileSync(trace, "");
+  const uiOnly = deployUi();
+  assert.equal(uiOnly.status, 0, uiOnly.stderr);
+  assert.equal(fs.readFileSync(trace, "utf8"), "deploy-local\n");
+  assert.equal(deployUi("--bad").status, 2);
 });
 
 function dashboardFixture(t) {

@@ -1,6 +1,14 @@
 export function createPricesView(deps) {
   const { byId, api, issue, button, node, notify, setCallout, showMessage, t, formatRate, generation, mountMarkup, startCollection } = deps;
+  const readonly = deps.isGuest?.() === true;
   mountMarkup("prices", pricesMarkup);
+  if (readonly) {
+    byId("refresh-all").hidden = true;
+    byId("add-price").hidden = true;
+    byId("refresh-feedback").hidden = true;
+    byId("reprice-feedback").hidden = true;
+    byId("prices").querySelector(".prices-table thead th:last-child")?.remove();
+  }
   const rateFields = [
     ["input", "输入", "Input"],
     ["output", "输出", "Output"],
@@ -30,7 +38,8 @@ export function createPricesView(deps) {
     }
   }
 
-  async function loadPrices({ retainData = false, includeRefresh = !refreshFetched && !priceRefreshBusy } = {}) {
+  async function loadPrices({ retainData = false, includeRefresh = !readonly && !refreshFetched && !priceRefreshBusy } = {}) {
+    if (readonly) includeRefresh = false;
     pricesRequest?.abort();
     const request = new AbortController();
     pricesRequest = request;
@@ -80,6 +89,7 @@ export function createPricesView(deps) {
     byId("price-rows").closest("table").hidden = !items.length;
     showMessage(byId("no-prices"), items.length ? "" : query ? t("没有匹配的模型。", "No matching models.")
       : pendingOnly ? t("已处理全部待定价模型。", "All models priced.")
+      : readonly ? t("暂无模型价格。", "No model prices yet.")
       : t("点击「刷新全部」扫描本机记录并获取价格。", "Select Refresh all to scan local records and fetch prices."));
     byId("price-pagination").hidden = total <= pageSize;
     byId("price-previous").disabled = offset === 0;
@@ -109,25 +119,27 @@ export function createPricesView(deps) {
       cell.append(rateLabel, document.createTextNode(rate == null ? "—" : formatRate(rate)));
       row.append(cell);
     }
-    const actions = node("td");
-    actions.setAttribute("role", "cell");
-    const group = node("div", "price-actions");
-    const edit = button(item.needsPrice ? t("填价格", "Set price") : t("编辑", "Edit"), (element) => openDialog("edit", item, element), t(`编辑 ${item.model} 的价格`, `Edit price for ${item.model}`));
-    edit.dataset.priceEdit = item.model;
-    group.append(edit);
-    if (item.needsPrice || item.aliasOf) {
-      const link = button(item.aliasOf ? t("更改关联", "Relink") : t("关联价格", "Link"),
-        (element) => openDialog("link", item, element), t(`为 ${item.model} 关联价格`, `Link pricing for ${item.model}`));
-      link.dataset.priceLink = item.model;
-      group.append(link);
+    if (!readonly) {
+      const actions = node("td");
+      actions.setAttribute("role", "cell");
+      const group = node("div", "price-actions");
+      const edit = button(item.needsPrice ? t("填价格", "Set price") : t("编辑", "Edit"), (element) => openDialog("edit", item, element), t(`编辑 ${item.model} 的价格`, `Edit price for ${item.model}`));
+      edit.dataset.priceEdit = item.model;
+      group.append(edit);
+      if (item.needsPrice || item.aliasOf) {
+        const link = button(item.aliasOf ? t("更改关联", "Relink") : t("关联价格", "Link"),
+          (element) => openDialog("link", item, element), t(`为 ${item.model} 关联价格`, `Link pricing for ${item.model}`));
+        link.dataset.priceLink = item.model;
+        group.append(link);
+      }
+      if (!item.manual) {
+        const refresh = button(t("刷新", "Refresh"), () => refreshPrices(item.model), t(`刷新 ${item.model} 的价格`, `Refresh price for ${item.model}`));
+        refresh.dataset.priceRefresh = item.model;
+        group.append(refresh);
+      }
+      actions.append(group);
+      row.append(actions);
     }
-    if (!item.manual) {
-      const refresh = button(t("刷新", "Refresh"), () => refreshPrices(item.model), t(`刷新 ${item.model} 的价格`, `Refresh price for ${item.model}`));
-      refresh.dataset.priceRefresh = item.model;
-      group.append(refresh);
-    }
-    actions.append(group);
-    row.append(actions);
     return row;
   }
 
@@ -155,6 +167,7 @@ export function createPricesView(deps) {
   byId("refresh-all").addEventListener("click", () => refreshPrices());
 
   async function openDialog(action, item, anchor) {
+    if (readonly) return;
     try {
       const { createPriceDialogs } = await import("./price-dialogs.mjs");
       if (pricesView.hidden || !anchor.isConnected) return;
@@ -206,6 +219,7 @@ export function createPricesView(deps) {
   }
 
   async function checkPriceRefresh({ previousRunning = false } = {}) {
+    if (readonly) return;
     clearTimeout(priceRefreshTimer);
     const requestGeneration = generation();
     const version = ++refreshVersion;
@@ -230,6 +244,7 @@ export function createPricesView(deps) {
   }
 
   async function refreshPrices(model, cancel = false) {
+    if (readonly) return;
     if (!cancel && priceRefreshBusy) return;
     const requestGeneration = generation();
     const version = ++refreshVersion;

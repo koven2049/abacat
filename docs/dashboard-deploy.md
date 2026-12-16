@@ -211,8 +211,9 @@ and [widget requests](api.md#iphone-lock-screen-widget).
 | --- | --- | --- |
 | Source checkout on the dashboard host | `./manage.sh deploy-local --dry-run` | `./manage.sh deploy-local` |
 | Source checkout on the sending machine | `./manage.sh deploy --dry-run` | `./manage.sh deploy` |
+| Source checkout on the sending machine (UI only) | `./manage.sh deploy-ui --dry-run` | `./manage.sh deploy-ui` |
 
-Commit the updated source before deploying locally. Push to `main` before remote deployment. The source checkout needs the Git history for both the installed and the target revisions. Fetch missing commits from the original repository before upgrading.
+Use `./manage.sh deploy-ui` to update only the remote dashboard without updating the shared CLI. Commit the updated source before deploying locally. Push to `main` before remote deployment. The source checkout needs the Git history for both the installed and the target revisions. Fetch missing commits from the original repository before upgrading.
 
 Run `./manage.sh status` on the host after deployment. An active dashboard should report `Health: OK`. An intentionally stopped dashboard stays stopped.
 

@@ -9,7 +9,8 @@
 
 .login-panel h1 { margin-bottom: 1.2rem; }
 .login-panel form { display: grid; gap: .5rem; }
-.login-panel form button { margin-top: .35rem; }
+.login-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .35rem; }
+.login-actions button { flex: 1 1 8rem; }
 .login-panel > button { margin-top: .75rem; }
 
 #password-setup .command { margin-block: .75rem; }

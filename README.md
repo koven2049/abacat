@@ -10,7 +10,7 @@ In this example, several computers and a phone share one dashboard. For a single
 
 Each device keeps its own ledger, prompts, and code locally. Abacat collects no telemetry.
 
-[Preview the web dashboard](docs/images/web-demo.webp) · [Preview the mobile dashboard](docs/images/mobile-demo.webp)
+[Live demo (anonymous sign-in)](https://abacat.koven2049.app) · [Preview the web dashboard](docs/images/web-demo.webp) · [Preview the mobile dashboard](docs/images/mobile-demo.webp)
 
 ## Quick start
 

@@ -1,0 +1,612 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Track AI coding usage across computers with Abacat. Check your history, compare cache hit rates by agent, and see which models and sessions use the most tokens.">
+  <title>Abacat · AI coding usage across computers</title>
+  <style>
+    :root {
+      --paper: #fafaf5;
+      --ink: #152e26;
+      --muted: #4b645a;
+      --green: #096347;
+      --tint: #e3f0e7;
+      --line: #d0ddd4;
+      --warm: #a23f23;
+      --face: #fff;
+      font: clamp(1rem, .35rem + .82vw, 1.68rem)/1.65 system-ui, -apple-system, sans-serif;
+      color: var(--ink);
+      background: var(--paper);
+      font-variant-numeric: tabular-nums;
+      scroll-padding-top: 1.25rem;
+    }
+    * { box-sizing: border-box }
+    body, h1, h2, p, figure, ul { margin: 0 }
+    a { color: var(--green); text-underline-offset: .24em; text-decoration-thickness: 1px }
+    a:hover { color: var(--warm) }
+    :focus-visible { outline: .17rem solid var(--warm); outline-offset: .2rem }
+    .wrap { width: min(91%, 72rem); margin-inline: auto }
+    .head, .brand, .mast, .actions, .end, .chart-heading { display: flex; align-items: center }
+    .head, .chart-heading { justify-content: space-between }
+    .head { padding: 1.14rem 0; border-bottom: 1px solid var(--line); gap: .5rem }
+    .brand { gap: .54rem; line-height: 1; font-size: 1.32rem; font-weight: 800 }
+    .brand svg { width: 2.25rem; height: 2.25rem }
+    .head a, .actions a { font-weight: 650; font-size: .92rem; text-decoration: none }
+    .mast { display: grid; grid-template-columns: 1.14fr 1fr; gap: 6%; padding: 4.4rem 0 4.8rem }
+    .overline { color: var(--green); font-size: .88rem; font-weight: 700; letter-spacing: .08em }
+    h1 { font-size: clamp(2.4rem, 4.18vw, 3.68rem); letter-spacing: -.045em; line-height: 1.23; margin: .7rem 0 1.25rem }
+    h1 span { display: block; color: var(--green) }
+    .lede { font-size: 1.09rem; max-width: 31em; color: #344e43; text-wrap: balance }
+    .actions { margin-top: 1.55rem; gap: .85rem 1.45rem; flex-wrap: wrap }
+    .actions .primary { background: var(--green); color: white; padding: .64rem 1.2rem; border-radius: .52rem }
+    .actions .primary:hover { background: #054732 }
+    .sample {
+      padding: 1.35rem 1.65rem 1.15rem; background: var(--face); border: 1px solid var(--line);
+      border-radius: 1rem; box-shadow: 0 .85rem 2.3rem #123d2710, 0 .2rem .3rem #123d2705;
+    }
+    .chart-heading { margin-bottom: .4rem; font-weight: 700 }
+    .chart-heading span, .hint, .days, .end { font-size: .84rem; color: var(--muted); font-weight: 450 }
+    .amount { font-size: 2.05rem; letter-spacing: -.03em; font-weight: 760; line-height: 1.4 }
+    .amount small { font-size: .95rem; margin-inline-start: .3rem; font-weight: 550; letter-spacing: 0 }
+    .week { position: relative; margin-top: .95rem; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .25rem }
+    .week::before { content: ""; position: absolute; inset: 0 0 2rem; background: repeating-linear-gradient(to top, var(--line) 0 1px, transparent 1px 33.333%); pointer-events: none }
+    .days { display: grid; grid-template-rows: 7.3rem 2rem; place-items: end center; cursor: pointer; position: relative }
+    .days input { position: absolute; width: 100%; height: 100%; inset: 0; margin: 0; opacity: 0; cursor: pointer }
+    .days:focus-within { outline: 2px solid var(--green); outline-offset: 2px }
+    .days i { width: min(72%, 2.5rem); height: var(--level); background: #a5cdbc; border-radius: .3rem .3rem 0 0 }
+    .days:hover i, .days:has(:checked) i { background: var(--green) }
+    .days:has(:checked) { color: var(--green); font-weight: 750 }
+    .days:has(:checked) span { text-decoration: underline; text-underline-offset: .25em }
+    .readout { border-top: 1px dashed var(--line); margin-top: .82rem; padding-top: .78rem; font-size: .94rem }
+    .readout b { color: var(--green); margin-right: .36rem; white-space: nowrap }
+    .readout p { display: none }
+    .sample:has(#mon:checked) .mon, .sample:has(#tue:checked) .tue, .sample:has(#wed:checked) .wed,
+    .sample:has(#thu:checked) .thu, .sample:has(#fri:checked) .fri, .sample:has(#sat:checked) .sat,
+    .sample:has(#sun:checked) .sun { display: block }
+    .hint { margin-top: .24rem }
+    .book { border-top: 1px solid var(--line) }
+    section {
+      display: grid; grid-template-columns: minmax(0, 1.14fr) minmax(0, 1fr);
+      align-items: center; gap: 6%; padding-block: 2.6rem;
+    }
+    section + section { border-top: 1px solid var(--line) }
+    h2 { font-size: 1.65rem; letter-spacing: -.025em; line-height: 1.38; text-wrap: balance; margin-bottom: .9rem }
+    h2 small {
+      display: flex; align-items: center; gap: .64rem; margin-bottom: .64rem;
+      font-size: .86rem; font-weight: 700; letter-spacing: .04em; color: var(--green);
+    }
+    h2 small::after { content: ""; width: 2.2rem; height: 2px; background: #9ac2af }
+    article p { color: #32483e; line-height: 1.65; text-wrap: pretty }
+    article p + p { margin-top: .74rem }
+    article strong { color: var(--green); font-weight: 680 }
+    article p b { color: var(--warm); white-space: nowrap }
+    aside { margin-top: 1rem; padding-left: .92rem; border-left: .2rem solid #9ac2af }
+    aside p { font-size: .95rem }
+    .note { font-size: .86rem; color: var(--muted) }
+
+    /* Keep values as text so labels stay legible when the plots shrink. */
+    .plot {
+      --blue: #527fac; --gold: #c47b36;
+      background: var(--face); border: 1px solid var(--line); border-radius: .85rem;
+      padding: 1.15rem 1.45rem 1.25rem; font-size: .92rem; line-height: 1.5;
+    }
+    .plot figcaption { display: flex; align-items: baseline; justify-content: space-between; gap: .35rem; flex-wrap: wrap; margin-bottom: 1rem; font-size: 1rem; font-weight: 700 }
+    .plot figcaption span:not(.rank-switch) { color: var(--muted); font-size: .83rem; font-weight: 500 }
+    .plot figcaption b { color: var(--green); font-size: 1.38em; line-height: 1 }
+    .plot dl, .plot dd { margin: 0 }
+    .plot dl > div { display: grid; grid-template-columns: 1fr auto 3.75rem; align-items: center }
+    .plot dl > div + div { margin-top: .83rem }
+    .plot dd { font-weight: 650; text-align: right }
+    .plot dd:last-child { color: var(--muted); font-weight: 500 }
+    .models dl > div::after, .rate i {
+      content: ""; background: linear-gradient(to right, var(--color, var(--green)) var(--level), #e9efec var(--level));
+      height: .56rem; border-radius: 1rem;
+    }
+    .models dl > div::after { grid-column: 1 / -1; margin-top: .32rem }
+    .rates { width: 100%; border-collapse: collapse; text-align: right; white-space: nowrap }
+    .rates th { color: var(--muted); font-weight: 500; font-size: .83rem }
+    .rates th:first-child { text-align: left }
+    .rates tbody th { font-size: inherit; color: var(--ink) }
+    .rates td, .rates tbody th { padding: .55rem 0; border-top: 1px solid var(--line) }
+    .rates thead th { padding: 0 0 .42rem }
+    .rates tbody tr:last-child > * { padding-bottom: 0 }
+    .rates td:last-child { width: 35%; padding-left: 1rem }
+    .rate { display: grid; grid-template-columns: 1fr 3.35em; align-items: center; gap: .5rem; color: var(--green); font-weight: 700 }
+    .rate i { height: .5rem }
+    .stack { display: flex; height: 1.12rem; gap: .12rem; border-radius: .32rem; overflow: hidden; margin-bottom: 1.1rem }
+    .stack i { flex: var(--share); background: var(--color) }
+    .key dt::before { content: ""; display: inline-block; width: .66rem; height: .66rem; margin-right: .55rem; border-radius: 50%; background: var(--color) }
+    #session, #records { grid-template-columns: minmax(0, .68fr) minmax(0, 1.32fr); gap: 4% }
+    .sessions { container-type: inline-size; padding: 1rem 1.15rem 1.15rem }
+    .sessions figcaption { padding-bottom: .78rem; border-bottom: 1px solid var(--line) }
+    .explorer { display: grid; grid-template-columns: 33% minmax(0, 1fr) }
+    .choices { display: grid; grid-template-rows: repeat(3, 1fr); gap: .3rem; padding-right: .95rem; border-right: 1px solid var(--line) }
+    .choice {
+      position: relative; display: grid; grid-template-columns: 1fr auto; align-content: center; gap: .25rem;
+      padding: .64rem .8rem; border-radius: .48rem; font-weight: 650; cursor: pointer;
+    }
+    .choice input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer }
+    .choice b { text-align: right; color: var(--warm) }
+    .choice small { grid-column: 1 / -1; font-size: .84rem; color: var(--muted); font-weight: 500 }
+    .choice::after { content: ""; grid-column: 1 / -1; width: var(--level); height: .26rem; border-radius: .3rem; background: #8fb8a7; margin-top: .22rem }
+    .choice:has(:checked)::after { background: var(--green) }
+    .choice:hover { background: #f1f6f3 }
+    .choice:has(:checked) { background: var(--tint); box-shadow: inset .23rem 0 var(--green) }
+    .choice:has(:focus-visible) { outline: .14rem solid var(--green); outline-offset: .08rem }
+    .analysis { padding-left: 1.2rem; align-self: center }
+    .analysis > div { display: none }
+    .explorer:has(#case-a:checked) .case-a,
+    .explorer:has(#case-b:checked) .case-b,
+    .explorer:has(#case-c:checked) .case-c { display: block }
+    .facts { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; border-bottom: 1px solid var(--line); padding-bottom: .7rem; margin-bottom: .76rem }
+    .facts span { color: var(--muted); font-size: .84rem }
+    .facts strong { display: block; font-size: 1.2rem; font-weight: 720 }
+    .facts span + span strong { color: var(--ink) }
+    .composition { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .3rem; margin-bottom: .65rem; font-weight: 650 }
+    .composition span { font-size: .84rem; color: var(--muted); font-weight: 500 }
+    .mix { display: grid; grid-template-columns: 23% 1fr; gap: 5%; align-items: center }
+    .pie { aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle closest-side, var(--face) 65%, transparent 66%), conic-gradient(var(--green) var(--read), var(--blue) var(--read) var(--input), var(--gold) var(--input)) }
+    .analysis dl > div { grid-template-columns: 1fr auto 4.3rem; font-size: .85rem }
+    .analysis dl > div + div { margin-top: .42rem }
+
+    @container (max-width: 37rem) {
+      .choices { padding-right: .62rem }
+      .choice { padding-inline: .6rem }
+      .analysis { padding-left: .76rem }
+      .mix { display: block }
+      .pie { height: .46rem; aspect-ratio: auto; border-radius: .32rem; margin-bottom: .78rem; background: linear-gradient(to right, var(--green) var(--read), var(--blue) var(--read) var(--input), var(--gold) var(--input)) }
+    }
+    @container (max-width: 30rem) {
+      .sessions figcaption { margin-bottom: .65rem }
+      .choice { display: flex; flex-direction: column; justify-content: center; align-items: start; gap: .04rem; padding: .6rem .55rem }
+      .choice small { font-size: .8rem }
+      .facts strong { font-size: 1rem }
+      .composition { flex-direction: column; gap: .12rem }
+      .analysis dl > div { grid-template-columns: 1fr auto; line-height: 1.4 }
+      .analysis dd:last-child { grid-row: 1; grid-column: 2 }
+      .analysis dd:first-of-type { grid-column: 1 / -1; text-align: left; padding-left: 1.21rem }
+    }
+    @container (max-width: 21rem) {
+      .sessions figcaption { font-size: .92rem; gap: .2rem }
+      .sessions figcaption span { font-size: .78rem }
+      .choices { padding-right: .38rem }
+      .choice { padding-inline: .38rem; font-size: .78rem }
+      .choice small { font-size: .76rem }
+      .analysis { padding-left: .6rem }
+      .facts { grid-template-columns: 1fr; gap: .26rem }
+      .facts span { display: flex; justify-content: space-between; align-items: baseline; gap: .22rem; font-size: .78rem }
+      .facts strong { font-size: .84rem }
+      .analysis dl > div { font-size: .8rem }
+      .analysis dt::before { width: .52rem; height: .52rem; margin-right: .34rem }
+      .analysis dd:first-of-type { padding-left: .86rem }
+    }
+    @container (max-width: 19.75rem) {
+      .choice small span { position: absolute; inset: 0 auto auto 0; clip-path: inset(50%) }
+    }
+    .rank-switch { display: flex; gap: .15rem; padding: .17rem; border-radius: .52rem; background: #eef3ef; font-size: .88rem }
+    .rank-switch label { position: relative; padding: .31rem .63rem; color: var(--muted); border-radius: .4rem; cursor: pointer }
+    .rank-switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer }
+    .rank-switch label:has(:checked) { background: var(--green); color: white }
+    .rank-switch label:has(:focus-visible) { outline: .14rem solid var(--warm); outline-offset: .13rem }
+    .ranking:has(#by-agent:checked) .models, .ranking:has(#by-model:checked) .agents { display: none }
+    .ranking figcaption { align-items: center }
+    .rank-view { display: grid; align-items: center; min-height: 9rem }
+    .agents { display: grid; grid-template-columns: 29% 1fr; gap: 6%; align-items: center }
+    .agent-ring {
+      aspect-ratio: 1; border-radius: 50%;
+      background: radial-gradient(circle closest-side, var(--face) 62%, transparent 63%),
+        conic-gradient(var(--green) 50%, var(--blue) 50% 80%, var(--gold) 80%);
+    }
+    .overview {
+      display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+      border: 1px solid var(--line); border-radius: .85rem; overflow: hidden;
+      background: var(--face); font-size: .83rem; line-height: 1.45;
+    }
+    .graphs, .totals { padding: 1rem 1.1rem; min-width: 0 }
+    .graphs { display: grid; gap: .72rem; align-content: start }
+    .graph + .graph, .graphs details { border-top: 1px solid var(--line); padding-top: .62rem }
+    .graph-title, .totals h3 { color: var(--ink); font-weight: 700; font-size: .95rem; margin: 0 }
+    .graph-title { display: flex; justify-content: space-between; align-items: baseline; gap: .22rem; flex-wrap: wrap }
+    .graph-title span, .totals h3 span { font-size: .78rem; color: var(--muted); font-weight: 500 }
+    .axis { display: grid; grid-template-columns: 2.55rem minmax(0, 1fr); gap: .5rem; margin-top: .78rem; color: var(--muted); font-size: .75rem }
+    .scale { height: 5rem; display: flex; flex-direction: column; justify-content: space-between; align-items: end; line-height: 0 }
+    .series { position: relative; height: 5rem; background: linear-gradient(var(--line) 1px, transparent 1px) top / 100% calc(100% / 3); border-bottom: 1px solid var(--line) }
+    .series svg { width: 100%; height: 100%; display: block }
+    .series::after { content: ""; position: absolute; inset: 0 auto 0 calc(100% * 2.5 / 7); border-right: 1px solid #718d805e }
+    .series.bars, .weekdays { display: grid; grid-template-columns: repeat(7, 1fr); justify-items: center }
+    .series.bars { align-items: end }
+    .bars i { background: #86bfa9; height: var(--level); width: 52%; border-radius: .15rem .15rem 0 0 }
+    .bars i:nth-child(3) { background: #287b62 }
+    .weekdays { margin-top: .36rem }
+    .weekdays b { color: var(--green) }
+    .graphs summary { cursor: pointer; color: var(--green); font-weight: 650 }
+    .graphs table { width: 100%; text-align: right; border-collapse: collapse; margin-top: .45rem }
+    .graphs th, .graphs td { border-top: 1px solid var(--line); padding: .35rem 0 }
+    .graphs th:first-child { text-align: left }
+    .totals { border-left: 1px solid var(--line); background: #f6f9f7; color: var(--muted) }
+    .totals h3, .totals dl > div { display: flex; justify-content: space-between; align-items: baseline; gap: .22rem }
+    .totals dl { margin: .85rem 0 0 }
+    .totals dd { margin: 0; font-weight: 650; color: var(--ink) }
+    .totals .sum { display: block; font-weight: 650; margin-bottom: .78rem }
+    .sum dt::before { display: inline-block; content: ""; width: .48rem; height: .48rem; margin-right: .35rem; border-radius: 50%; background: var(--green) }
+    .sum:first-child dt::before { background: var(--warm) }
+    .sum dd { font-size: 1.55rem; font-weight: 760; letter-spacing: -.02em }
+    .totals dl > div:not(.sum) { padding-block: .22rem }
+    .totals dl > .sum + .average, .totals dl > .average + .cached { border-top: 1px solid var(--line); padding-top: .72rem }
+    .totals .average + .cached { margin-top: .5rem }
+    .totals .cached dd { color: var(--green) }
+    @media (max-width: 60rem) {
+      .overview { grid-template-columns: 1fr }
+      .graphs, .totals { padding: .85rem }
+      .totals { border: 0; border-top: 1px solid var(--line) }
+      .totals dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: .85rem; margin-top: .55rem }
+      .totals .average { border-top: 1px solid var(--line) }
+      .totals dl > .sum + .average, .totals dl > .average + .cached { padding-top: .22rem }
+      .totals dl > .average + .cached { margin-top: 0; border: 0 }
+      .sum dd { font-size: 1.25rem }
+      .totals dl > div:not(.sum) { display: block }
+    }
+    .sources { display: flex; flex-wrap: wrap; list-style: none; padding: 0; gap: .42rem; margin: .45rem 0 0 }
+    .sources li { font-size: .87rem; background: var(--face); border: 1px solid var(--line); padding: .1rem .65rem; border-radius: .4rem }
+    code { display: block; margin-block: .75rem; padding: .72rem .88rem; background: #123b30; color: #f1fff9; border-radius: .48rem; font: .94rem/1.6 ui-monospace, monospace; overflow-wrap: anywhere }
+    .end { border-top: 1px solid var(--line); padding: 1.25rem 0 2rem; gap: 1.1rem; flex-wrap: wrap }
+    @media (max-width: 61rem) {
+      .mast, section { grid-template-columns: 1fr 1fr; gap: 3% }
+      .mast { padding-block: 3rem }
+      .sample, .plot { padding: 1.1rem }
+      h1 { font-size: 3.95vw }
+      h2 { font-size: 1.48rem }
+      .plot { font-size: .87rem }
+      .rates td:last-child { width: 30%; padding-left: .65rem }
+      .agents { grid-template-columns: 25% 1fr; gap: 4% }
+      .plot:not(.sessions) dl > div { grid-template-columns: 1fr auto 3.3rem }
+    }
+    @media (min-width: 48.01rem) and (max-width: 61rem) {
+      #session, #records { grid-template-columns: minmax(0, .7fr) minmax(0, 1.3fr); gap: 3% }
+    }
+    @media (max-width: 48rem) {
+      .wrap { width: min(90%, 36rem) }
+      .head { padding-block: .9rem }
+      .brand { font-size: 1.17rem }
+      .head a { font-size: .86rem }
+      .brand svg { width: 1.9rem; height: 1.9rem }
+      .mast, section { display: block }
+      .mast { padding: 2.2rem 0 1.5rem }
+      h1 { font-size: clamp(1.8rem, 8.4vw, 3rem) }
+      .lede { font-size: 1rem }
+      .actions { margin-top: 1.2rem }
+      .sample { margin-top: 1.85rem }
+      .amount { font-size: 1.8rem }
+      .readout b { display: block }
+      .days { font-size: .76rem; grid-template-rows: 5.7rem 2rem }
+      section { padding-block: 1.75rem 2rem }
+      h2 { font-size: 1.42rem; margin-bottom: .8rem }
+      h2 small { margin-bottom: .42rem }
+      .plot { margin-top: 1.15rem; padding: 1rem }
+      .overview { margin-top: 1.15rem }
+      .sessions { padding-inline: .8rem }
+    }
+    @media (max-width: 23.5rem) {
+      .plot { font-size: .83rem; padding-inline: .75rem }
+      .plot figcaption { margin-bottom: .8rem }
+      .plot figcaption span:not(.rank-switch) { flex-basis: 100% }
+      .rates th { font-size: .76rem }
+      .rates td:last-child { width: 26%; padding-left: .32rem }
+      .rate { grid-template-columns: 1fr; gap: .16rem }
+      .rate i { grid-row: 2; height: .25rem }
+      .agents { grid-template-columns: 1fr; gap: .92rem }
+      .agent-ring { width: 6rem; justify-self: center }
+      .rank-view { min-height: 13rem }
+      .totals { font-size: .76rem }
+      .totals dl { column-gap: .6rem }
+      .graphs { padding-inline: .65rem }
+      .axis { grid-template-columns: 2.25rem minmax(0, 1fr); gap: .16rem }
+    }
+    @media print {
+      :root { font-size: 10.5pt; background: white; print-color-adjust: exact; -webkit-print-color-adjust: exact }
+      .hint, .head a, .actions { display: none }
+      .mast, section { padding-block: 1.5rem }
+      .sample, aside, figure, li { break-inside: avoid }
+      .sample { box-shadow: none }
+      h2 { break-after: avoid }
+    }
+  </style>
+</head>
+<body id="top">
+  <header class="wrap head">
+    <div class="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" aria-hidden="true">
+  <g fill="#0A392F">
+    <path d="M24.062 42.4242L25.55 11.8C26 4.7 29 3.7 34.7 7.7L48.3 17.1Q49.1 17.7 50.6 17.5Q64 15.3 77.4 17.5Q78.9 17.7 79.7 17.1L93.3 7.7C99 3.7 102 4.7 102.45 11.8L103.938 42.4242A12 12 0 0 0 83.309 43.7H44.691A12 12 0 0 0 24.062 42.4242Z"/>
+    <path stroke="#0A392F" stroke-linecap="round" stroke-width="3.65" d="M12 40.7L5 38.6M12 47.3L5 49.4M116 40.7L123 38.6M116 47.3L123 49.4"/>
+    <rect x="26.25" y="41.3" width="15.5" height="19.6" rx="7.75"/>
+    <rect x="86.25" y="41.3" width="15.5" height="19.6" rx="7.75"/>
+  </g>
+  <g fill="#FFFFFF">
+    <rect x="44.7" y="26.8" width="7.6" height="11.1" rx="3.8"/>
+    <rect x="75.7" y="26.8" width="7.6" height="11.1" rx="3.8"/>
+    <path d="M58.7 35.6C58.7 38.6 62.4 39.1 64 36.7C65.6 39.1 69.3 38.6 69.3 35.6" fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.65"/>
+  </g>
+  <path fill="#0A6147" d="M12 68.5A20.5 20.5 0 0 1 22 50.8932V53.05A12 12 0 0 0 46 53.05V49.15A12 12 0 0 0 45.9448 48H82.0552A12 12 0 0 0 82 49.15V53.05A12 12 0 0 0 106 53.05V50.8932A20.5 20.5 0 0 1 116 68.5V101.5A20.5 20.5 0 0 1 95.5 122H32.5A20.5 20.5 0 0 1 12 101.5Z"/>
+  <g fill="#FFFFFF">
+    <rect x="38" y="95" width="13" height="13.5" rx="2.25"/>
+    <rect x="57.5" y="81.5" width="13" height="27" rx="2.25"/>
+    <rect x="77" y="68" width="13" height="40.5" rx="2.25"/>
+  </g>
+</svg> Abacat</div>
+    <a href="https://github.com/koven2049/abacat">GitHub ↗</a>
+  </header>
+  <main class="wrap">
+    <div class="mast">
+      <div>
+        <p class="overline">Local tracker for AI coding tools</p>
+        <h1>See token usage <span>across computers</span></h1>
+        <p class="lede">Abacat combines usage from Codex, Claude Code, and other coding agents. From your phone or browser, check your history, compare cache hit rates, and see which models you use most.</p>
+      </div>
+      <figure class="sample" aria-label="Sample usage for one week">
+        <figcaption class="chart-heading">Weekly usage <span>Sample data</span></figcaption>
+        <p class="amount">800M<small>tokens</small></p>
+        <div class="week" role="radiogroup" aria-label="Choose a day to see token usage">
+          <label class="days" style="--level:33.333%"><input type="radio" name="day" id="mon" aria-label="Monday, 80 million tokens"><i></i><span>Mon</span></label>
+          <label class="days" style="--level:50%"><input type="radio" name="day" id="tue" aria-label="Tuesday, 120 million tokens"><i></i><span>Tue</span></label>
+          <label class="days" style="--level:100%"><input type="radio" name="day" id="wed" aria-label="Wednesday, 240 million tokens" checked><i></i><span>Wed</span></label>
+          <label class="days" style="--level:41.667%"><input type="radio" name="day" id="thu" aria-label="Thursday, 100 million tokens"><i></i><span>Thu</span></label>
+          <label class="days" style="--level:58.333%"><input type="radio" name="day" id="fri" aria-label="Friday, 140 million tokens"><i></i><span>Fri</span></label>
+          <label class="days" style="--level:29.167%"><input type="radio" name="day" id="sat" aria-label="Saturday, 70 million tokens"><i></i><span>Sat</span></label>
+          <label class="days" style="--level:20.833%"><input type="radio" name="day" id="sun" aria-label="Sunday, 50 million tokens"><i></i><span>Sun</span></label>
+        </div>
+        <div class="readout" aria-live="polite">
+          <p class="mon"><b>Mon · 80M</b> Reviewed an old project.</p>
+          <p class="tue"><b>Tue · 120M</b> Updated two pages.</p>
+          <p class="wed"><b>Wed · 240M</b> Tracked down a failing test.</p>
+          <p class="thu"><b>Thu · 100M</b> Added tests for the fix.</p>
+          <p class="fri"><b>Fri · 140M</b> Reviewed the week’s changes.</p>
+          <p class="sat"><b>Sat · 70M</b> Edited the setup guide.</p>
+          <p class="sun"><b>Sun · 50M</b> Built a small utility.</p>
+        </div>
+        <p class="hint">Select a bar to see that day’s usage.</p>
+      </figure>
+    </div>
+    <article class="book">
+      <section id="week">
+        <div>
+          <h2><small>01&ensp;Multiple agents</small>Which agents and models do you use most?</h2>
+          <p><strong>Rank usage by agent or model</strong> across all your tools. On your phone, tap an agent to see how many tokens it used with each model.</p>
+          <p>On desktop, look back 7, 30, or 90 days, or pick your own dates. For today and yesterday, you can check usage by the hour.</p>
+          <ul class="sources" aria-label="Supported agents">
+            <li>Codex</li><li>Claude Code</li><li>WorkBuddy</li><li>Kimi Work / Kimi Code</li><li>Qoder</li>
+            <li>ZCode</li><li>pi</li><li>DSH</li><li>Antigravity</li><li>OpenCode</li>
+          </ul>
+        </div>
+        <figure class="plot ranking" aria-label="Sample weekly rankings">
+          <figcaption>
+            <span class="rank-switch" role="radiogroup" aria-label="Rank usage by">
+              <label><input type="radio" name="rank" id="by-agent" checked>By agent</label>
+              <label><input type="radio" name="rank" id="by-model">By model</label>
+            </span>
+            <span>800M tokens this week · Sample</span>
+          </figcaption>
+          <div class="rank-view" aria-live="polite">
+            <div class="agents">
+              <div class="agent-ring" aria-hidden="true"></div>
+              <dl class="key">
+                <div style="--color:var(--green)"><dt>DSH</dt><dd>400M</dd><dd>50%</dd></div>
+                <div style="--color:var(--blue)"><dt>Codex</dt><dd>240M</dd><dd>30%</dd></div>
+                <div style="--color:var(--gold)"><dt>Antigravity</dt><dd>160M</dd><dd>20%</dd></div>
+              </dl>
+            </div>
+            <div class="models">
+              <dl>
+                <div style="--level:50%"><dt>DeepSeek V4 Pro</dt><dd>400M</dd><dd>50%</dd></div>
+                <div style="--level:30%;--color:#36846b"><dt>GPT-5.4</dt><dd>240M</dd><dd>30%</dd></div>
+                <div style="--level:20%;--color:#65a58c"><dt>Gemini 4 Carbon</dt><dd>160M</dd><dd>20%</dd></div>
+              </dl>
+            </div>
+          </div>
+        </figure>
+      </section>
+
+      <section id="cost">
+        <div>
+          <h2><small>02&ensp;Cache analysis</small>Which agent has the highest cache hit rate?</h2>
+          <p>Compare your <strong>overall hit rate</strong> with last week’s. If it looks low, check each agent’s hit rate and its share of all cache reads.</p>
+          <p>In this example, the hit rate is <strong>99%</strong> for DeepSeek Harness (DSH) and <b>95.6%</b> for Antigravity. In the dashboard, select a model to compare its hit rate across agents.</p>
+        </div>
+        <figure class="plot">
+          <figcaption><strong>Weekly hit rate <b>98.05%</b></strong> <span>780M tokens read from cache · Sample</span></figcaption>
+          <table class="rates">
+            <thead><tr><th scope="col">Agent</th><th scope="col">Reads</th><th scope="col">Share</th><th scope="col">Hit rate</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">DSH</th><td>394M</td><td>50.5%</td><td><span class="rate"><i style="--level:99%"></i>99%</span></td></tr>
+              <tr><th scope="row">Codex</th><td>234M</td><td>30%</td><td><span class="rate"><i style="--level:98.1%"></i>98.1%</span></td></tr>
+              <tr><th scope="row">Antigravity</th><td>152M</td><td>19.5%</td><td><span class="rate"><i style="--level:95.6%"></i>95.6%</span></td></tr>
+            </tbody>
+          </table>
+        </figure>
+      </section>
+
+      <section id="devices">
+        <div>
+          <h2><small>03&ensp;Multiple devices</small>Check every computer from your phone</h2>
+          <p>Connect your computers to one dashboard. View <strong>usage and sessions across all devices</strong> in a mobile or desktop browser. To see what you used on a trip, select your laptop and the travel dates.</p>
+          <p>Once your phone can reach the dashboard over HTTPS, scan the QR code to sign in. If a task ran past midnight, choose <strong>24 hours</strong> to see it in one chart.</p>
+          <aside>
+            <p>On iPhone and iPad, pair the <strong>Abacat widget</strong> in Scriptable. See today’s total on the Lock Screen or hourly and weekly trends on the large Home Screen widget.</p>
+          </aside>
+        </div>
+        <figure class="plot">
+          <figcaption>All devices <span>800M tokens this week · Sample</span></figcaption>
+          <div class="stack" aria-hidden="true">
+            <i style="--color:var(--green);--share:55"></i>
+            <i style="--color:var(--blue);--share:30"></i>
+            <i style="--color:var(--gold);--share:15"></i>
+          </div>
+          <dl class="key">
+            <div style="--color:var(--green)"><dt>Desktop</dt><dd>440M</dd><dd>55%</dd></div>
+            <div style="--color:var(--blue)"><dt>Laptop</dt><dd>240M</dd><dd>30%</dd></div>
+            <div style="--color:var(--gold)"><dt>Workstation</dt><dd>120M</dd><dd>15%</dd></div>
+          </dl>
+        </figure>
+      </section>
+
+      <section id="session">
+        <div>
+          <h2><small>04&ensp;Session details</small>What did each session cost?</h2>
+          <p>Sessions A and C each ran for nearly three hours. A used twice as many tokens as C. Almost all the difference came from <strong>cache reads</strong>.</p>
+          <p>Select a session to see its <strong>token breakdown, cache hit rate, and duration</strong>. In the dashboard, filter by device, agent, or model to see totals for matching sessions.</p>
+          <p class="note">Real sessions, anonymized. Cost estimates use API rates.</p>
+        </div>
+        <figure class="plot sessions">
+          <figcaption>3 sessions <span>320.5M tokens · Est. $154.39</span></figcaption>
+          <div class="explorer">
+            <div class="choices" role="radiogroup" aria-label="Choose a session to see its usage and estimated cost">
+              <label class="choice" style="--level:100%">
+                <input type="radio" name="session" id="case-a" checked>
+                Session A <b>$79.64</b><small>142M <span>tokens</span></small>
+              </label>
+              <label class="choice" style="--level:76.96%">
+                <input type="radio" name="session" id="case-b">
+                Session B <b>$54.60</b><small>109M <span>tokens</span></small>
+              </label>
+              <label class="choice" style="--level:49.23%">
+                <input type="radio" name="session" id="case-c">
+                Session C <b>$20.15</b><small>69.8M <span>tokens</span></small>
+              </label>
+            </div>
+            <div class="analysis" aria-live="polite" aria-atomic="true">
+              <div class="case-a">
+                <div class="facts">
+                  <span>Cache hit rate<strong>98.96%</strong></span>
+                  <span>Recorded time<strong>2:58:24</strong></span>
+                </div>
+                <div class="composition">Session A <span>141,694,109 tokens</span></div>
+                <div class="mix">
+                  <div class="pie" style="--read:98.75%;--input:99.79%" aria-hidden="true"></div>
+                  <dl class="key">
+                    <div style="--color:var(--green)"><dt>Cache reads</dt><dd>139,926,634</dd><dd>98.75%</dd></div>
+                    <div style="--color:var(--blue)"><dt>Cache misses</dt><dd>1,469,544</dd><dd>1.04%</dd></div>
+                    <div style="--color:var(--gold)"><dt>Output</dt><dd>297,931</dd><dd>0.21%</dd></div>
+                  </dl>
+                </div>
+              </div>
+              <div class="case-b">
+                <div class="facts">
+                  <span>Cache hit rate<strong>99.51%</strong></span>
+                  <span>Recorded time<strong>2:12:20</strong></span>
+                </div>
+                <div class="composition">Session B <span>109,042,426 tokens</span></div>
+                <div class="mix">
+                  <div class="pie" style="--read:99.35%;--input:99.84%" aria-hidden="true"></div>
+                  <dl class="key">
+                    <div style="--color:var(--green)"><dt>Cache reads</dt><dd>108,335,655</dd><dd>99.35%</dd></div>
+                    <div style="--color:var(--blue)"><dt>Cache misses</dt><dd>531,283</dd><dd>0.49%</dd></div>
+                    <div style="--color:var(--gold)"><dt>Output</dt><dd>175,488</dd><dd>0.16%</dd></div>
+                  </dl>
+                </div>
+              </div>
+              <div class="case-c">
+                <div class="facts">
+                  <span>Cache hit rate<strong>98.66%</strong></span>
+                  <span>Recorded time<strong>2:56:43</strong></span>
+                </div>
+                <div class="composition">Session C <span>69,756,223 tokens</span></div>
+                <div class="mix">
+                  <div class="pie" style="--read:98.34%;--input:99.67%" aria-hidden="true"></div>
+                  <dl class="key">
+                    <div style="--color:var(--green)"><dt>Cache reads</dt><dd>68,595,904</dd><dd>98.34%</dd></div>
+                    <div style="--color:var(--blue)"><dt>Cache misses</dt><dd>928,849</dd><dd>1.33%</dd></div>
+                    <div style="--color:var(--gold)"><dt>Output</dt><dd>231,470</dd><dd>0.33%</dd></div>
+                  </dl>
+                </div>
+              </div>
+            </div>
+          </div>
+        </figure>
+      </section>
+
+      <section id="records">
+        <div>
+          <h2><small>05&ensp;Usage overview</small>When did usage spike?</h2>
+          <p>Wednesday alone accounted for <strong>240M of the week’s 800M tokens</strong>. Open <strong>Daily breakdown</strong> to check each day’s usage and estimated cost.</p>
+          <p>To find the sessions behind that spike, open <strong>Sessions</strong> in the dashboard, select Wednesday, and sort by <strong>Most tokens</strong>.</p>
+        </div>
+        <figure class="overview" aria-label="Sample weekly usage overview">
+          <div class="graphs">
+            <div class="graph">
+              <div class="graph-title">Cumulative estimate <span>Wed · $150.00</span></div>
+              <div class="axis" aria-hidden="true">
+                <div class="scale"><span>$300</span><span>$200</span><span>$100</span><span>$0</span></div>
+                <div>
+                  <div class="series">
+                    <svg viewBox="0 0 700 300" preserveAspectRatio="none">
+                      <path d="M50 300V274L150 234 250 150 350 116 450 63 550 38 650 20V300Z" fill="#f2dcd0"/>
+                      <polyline points="50,274 150,234 250,150 350,116 450,63 550,38 650,20" stroke="#b74a28" stroke-width="1.6" fill="none" vector-effect="non-scaling-stroke"/>
+                      <path d="M250 150h0" stroke="#b74a28" stroke-linecap="round" stroke-width="7" vector-effect="non-scaling-stroke"/>
+                    </svg>
+                  </div>
+                  <div class="weekdays"><span>Mon</span><span>Tue</span><b>Wed</b><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+                </div>
+              </div>
+            </div>
+            <div class="graph">
+              <div class="graph-title">Daily tokens <span>Wed · 240M</span></div>
+              <div class="axis" aria-hidden="true">
+                <div class="scale"><span>300M</span><span>200M</span><span>100M</span><span>0</span></div>
+                <div>
+                  <div class="series bars">
+                    <i style="--level:26.667%"></i><i style="--level:40%"></i><i style="--level:80%"></i>
+                    <i style="--level:33.333%"></i><i style="--level:46.667%"></i><i style="--level:23.333%"></i><i style="--level:16.667%"></i>
+                  </div>
+                  <div class="weekdays"><span>Mon</span><span>Tue</span><b>Wed</b><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+                </div>
+              </div>
+            </div>
+            <details>
+              <summary>Daily breakdown</summary>
+              <table>
+                <thead><tr><th scope="col">Day</th><th scope="col">Tokens</th><th scope="col">Daily ($)</th><th scope="col">To date ($)</th></tr></thead>
+                <tbody>
+                  <tr><th scope="row">Mon</th><td>80M</td><td>26</td><td>26</td></tr>
+                  <tr><th scope="row">Tue</th><td>120M</td><td>40</td><td>66</td></tr>
+                  <tr><th scope="row">Wed</th><td>240M</td><td>84</td><td>150</td></tr>
+                  <tr><th scope="row">Thu</th><td>100M</td><td>34</td><td>184</td></tr>
+                  <tr><th scope="row">Fri</th><td>140M</td><td>53</td><td>237</td></tr>
+                  <tr><th scope="row">Sat</th><td>70M</td><td>25</td><td>262</td></tr>
+                  <tr><th scope="row">Sun</th><td>50M</td><td>18</td><td>280</td></tr>
+                </tbody>
+              </table>
+            </details>
+          </div>
+          <div class="totals">
+            <h3>Summary <span>Sample data</span></h3>
+            <dl>
+              <div class="sum"><dt>Est. cost (USD)</dt><dd>$280.00</dd></div>
+              <div class="sum"><dt>Total tokens</dt><dd>800M</dd></div>
+              <div class="average"><dt>Cost per day</dt><dd>$40.00</dd></div>
+              <div class="average"><dt>Tokens per day</dt><dd>114.3M</dd></div>
+              <div class="cached"><dt>Cache reads</dt><dd>780M</dd></div>
+              <div class="cached"><dt>Hit rate</dt><dd>98.05%</dd></div>
+            </dl>
+          </div>
+        </figure>
+      </section>
+
+      <section id="start">
+        <h2><small>06&ensp;Getting started</small>Install Abacat</h2>
+        <div>
+          <p>Abacat runs on macOS, Windows, and Ubuntu. Install Node.js 24 and unzip Abacat. In the folder containing <b>bin</b> and <b>dashboard</b>, open a terminal and run the command below.</p>
+          <code>node bin/abacat.js start</code>
+          <p>Set a password when prompted, then open the URL shown in the terminal and sign in. Abacat collects usage at startup and every 15 minutes after that.</p>
+          <div class="actions">
+            <a class="primary" href="https://github.com/koven2049/abacat/archive/refs/heads/main.zip">Download Abacat (ZIP)</a>
+            <a href="https://github.com/koven2049/abacat/blob/main/README.md">Setup and device pairing ↗</a>
+          </div>
+        </div>
+      </section>
+    </article>
+  </main>
+  <footer class="wrap end">
+    <span>Abacat · Open source under the MIT License</span>
+  </footer>
+</body>
+</html>

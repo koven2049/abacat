@@ -15,6 +15,9 @@ const SCRYPT_OPTIONS = { N: 2 ** 15, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
 const PASSWORD_BYTES = 1024;
 const SESSION_SECONDS = 30 * 24 * 60 * 60;
 const IDLE_MS = 7 * 24 * 60 * 60 * 1000;
+const GUEST_SESSION_SECONDS = 24 * 60 * 60;
+const GUEST_IDLE_MS = 6 * 60 * 60 * 1000;
+const MAX_GUEST_ATTEMPTS = 30;
 const TOUCH_INTERVAL_MS = 60_000;
 const REVOKE_ALL_SQL = `
   UPDATE auth_epoch SET generation = generation + 1;
@@ -60,7 +63,8 @@ function openStore(dataDir) {
       CREATE TABLE IF NOT EXISTS sessions (
         digest BLOB PRIMARY KEY,
         expires_at INTEGER NOT NULL,
-        last_seen_at INTEGER NOT NULL
+        last_seen_at INTEGER NOT NULL,
+        role TEXT NOT NULL DEFAULT 'admin'
       );
       CREATE TABLE IF NOT EXISTS auth_epoch (
         id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -77,6 +81,9 @@ function openStore(dataDir) {
     if (!db.prepare("PRAGMA table_info(sessions)").all().some(({ name }) => name === "last_seen_at")) {
       db.exec("ALTER TABLE sessions ADD COLUMN last_seen_at INTEGER NOT NULL DEFAULT 0");
       db.prepare("UPDATE sessions SET last_seen_at = ?").run(Date.now());
+    }
+    if (!db.prepare("PRAGMA table_info(sessions)").all().some(({ name }) => name === "role")) {
+      db.exec("ALTER TABLE sessions ADD COLUMN role TEXT NOT NULL DEFAULT 'admin'");
     }
     if (!db.prepare("PRAGMA table_info(widget_access)").all().some(({ name }) => name === "leaders")) {
       db.exec("ALTER TABLE widget_access ADD COLUMN leaders INTEGER NOT NULL DEFAULT 0");
@@ -302,41 +309,80 @@ function setCookie(res, transport, token, maxAge) {
   res.setHeader("Set-Cookie", `${cookieName(transport)}=${token}; ${attributes}${transport.secure ? "; Secure" : ""}`);
 }
 
-function createAuth({ dataDir, origin, trustedProxy = false }) {
+function createAuth({ dataDir, origin, trustedProxy = false, allowAnonymous = false }) {
   const publicUrl = publicOrigin(origin);
   const db = openStore(dataDir);
   const getTransport = (req) => requestTransport(req, publicUrl, trustedProxy);
   const getPassword = db.prepare("SELECT salt, hash, generation FROM password JOIN auth_epoch USING (id) WHERE id = 1");
-  const getSession = db.prepare("SELECT last_seen_at FROM sessions WHERE digest = ? AND expires_at > ? AND last_seen_at > ?");
+  const getSession = db.prepare("SELECT last_seen_at, role FROM sessions WHERE digest = ? AND expires_at > ? AND last_seen_at > ?");
   const touchSession = db.prepare("UPDATE sessions SET last_seen_at = ? WHERE digest = ?");
   const deleteSession = db.prepare("DELETE FROM sessions WHERE digest = ?");
-  const deleteExpired = db.prepare("DELETE FROM sessions WHERE expires_at <= ? OR last_seen_at <= ?");
+  const deleteExpired = db.prepare("DELETE FROM sessions WHERE expires_at <= ? OR last_seen_at <= ? OR (role = 'guest' AND last_seen_at <= ?)");
   const cleanup = setInterval(() => {
     const now = Date.now();
     try {
-      deleteExpired.run(now, now - IDLE_MS);
+      deleteExpired.run(now, now - IDLE_MS, now - GUEST_IDLE_MS);
     } catch (error) {
       if (error.errcode !== 5) console.error(JSON.stringify({ event: "session_cleanup_failed" }));
     }
   }, 15 * 60_000);
   cleanup.unref();
   const insertSession = db.prepare(`
-    INSERT INTO sessions (digest, expires_at, last_seen_at)
-    SELECT ?, ?, ? FROM password JOIN auth_epoch USING (id) WHERE id = 1 AND salt = ? AND generation = ?
+    INSERT INTO sessions (digest, expires_at, last_seen_at, role)
+    SELECT ?, ?, ?, 'admin' FROM password JOIN auth_epoch USING (id) WHERE id = 1 AND salt = ? AND generation = ?
+  `);
+  const insertGuestSession = db.prepare(`
+    INSERT INTO sessions (digest, expires_at, last_seen_at, role)
+    SELECT ?, ?, ?, 'guest' FROM password JOIN auth_epoch USING (id) WHERE id = 1 AND generation = ?
   `);
   const loginMessage = "Too many login attempts.";
   const publicAttempts = accessLimiter({ windowMs: RATE_WINDOW_MS, message: loginMessage });
   const localAttempts = accessLimiter({ windowMs: RATE_WINDOW_MS, message: loginMessage });
+  const guestAttempts = accessLimiter({ windowMs: RATE_WINDOW_MS, message: loginMessage });
   const verifyPublic = createVerifier(MAX_PUBLIC_VERIFICATIONS);
   const verifyLocal = createVerifier(MAX_LOCAL_VERIFICATIONS);
   let rateSalt;
   let limitAnonymous;
+
+  function sessionRole(req) {
+    const transport = getTransport(req);
+    const digest = transport && requestDigest(req, transport);
+    if (!digest) return null;
+    const now = Date.now();
+    const session = getSession.get(digest, now, now - IDLE_MS);
+    if (!session) return null;
+    const role = session.role === "guest" ? "guest" : "admin";
+    if (role === "guest") {
+      if (!allowAnonymous || session.last_seen_at <= now - GUEST_IDLE_MS) return null;
+    }
+    if (now - session.last_seen_at >= TOUCH_INTERVAL_MS) touchSession.run(now, digest);
+    return role;
+  }
 
   return {
     transport: getTransport,
     acceptsRequest: (req) => Boolean(getTransport(req)),
     acceptsMutation: (req) => validMutation(req, getTransport(req)),
     setupRequired: () => !getPassword.get(),
+    allowAnonymous: () => Boolean(allowAnonymous),
+    session: sessionRole,
+
+    loginAnonymous(req, res) {
+      if (!allowAnonymous) throw new HttpError(404, "找不到该接口。");
+      const transport = getTransport(req);
+      if (!validMutation(req, transport)) throw new HttpError(403, "Login requires a trusted origin.");
+      const credential = getPassword.get();
+      if (!credential) throw new HttpError(503, "Run abacat ui init to set the dashboard password.", "PASSWORD_SETUP_REQUIRED");
+      guestAttempts(transport.client, MAX_GUEST_ATTEMPTS);
+      const token = randomBytes(32).toString("base64url");
+      const now = Date.now();
+      if (!insertGuestSession.run(sessionDigest(token), now + GUEST_SESSION_SECONDS * 1000, now,
+        credential.generation).changes) {
+        return false;
+      }
+      setCookie(res, transport, token, GUEST_SESSION_SECONDS);
+      return true;
+    },
 
     async login(req, res, password) {
       const transport = getTransport(req);
@@ -379,14 +425,7 @@ function createAuth({ dataDir, origin, trustedProxy = false }) {
     },
 
     authenticated(req) {
-      const transport = getTransport(req);
-      const digest = transport && requestDigest(req, transport);
-      if (!digest) return false;
-      const now = Date.now();
-      const session = getSession.get(digest, now, now - IDLE_MS);
-      if (!session) return false;
-      if (now - session.last_seen_at >= TOUCH_INTERVAL_MS) touchSession.run(now, digest);
-      return true;
+      return sessionRole(req) === "admin";
     },
 
     logout(req, res, { all = false } = {}) {

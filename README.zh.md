@@ -10,7 +10,7 @@
 
 每台设备独立记账，对话和代码留在本机。账房猫不收集遥测数据。
 
-[预览电脑看板](docs/images/web-demo.zh.webp) · [预览手机看板](docs/images/mobile-demo.zh.webp)
+[在线演示（支持匿名登录）](https://abacat.koven2049.app) · [预览电脑看板](docs/images/web-demo.zh.webp) · [预览手机看板](docs/images/mobile-demo.zh.webp)
 
 ## 快速开始
 
