@@ -2,6 +2,10 @@
 
 [简体中文](docs/CHANGELOG.zh.md)
 
+## 1.0.2 - 2026-12-17
+
+- Shorten both quick starts and link directly to illustrated device setup and Mac hosting instructions.
+
 ## 1.0.1 - 2026-12-17
 
 - Both READMEs lead with the local-first pitch, add release, license, Node and platform badges, and a when-to-choose section, and play the demo video inline.
