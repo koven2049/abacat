@@ -2,8 +2,10 @@
 
 [简体中文](docs/CHANGELOG.zh.md)
 
-## 1.0.0 - 2026-12-16
+## 1.0.1 - 2026-12-17
 
+- Both READMEs lead with the local-first pitch, add release, license, Node and platform badges, and a when-to-choose section, and play the demo video inline.
+- The dashboard stays in local-fallback mode until its own background collection is observed, instead of briefly reporting the launchd schedule.
 - Explore a week of usage in the [English](docs/product.html) or [Chinese](docs/product.zh.html) product guide. Download the HTML file and open it in a browser to try the charts offline.
 - Check hourly usage for today and yesterday. Hover over or tap a slice in session and cache charts to see the figures.
 - See totals for all matching sessions alongside the filters. Desktop controls take less space.

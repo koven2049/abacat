@@ -1,14 +1,23 @@
 # 账房猫（Abacat）
 
-[English](README.md) · 简体中文　|　[快速开始](#快速开始) · [多设备使用](#多设备使用) · [开发与部署](#开发与部署) · [使用指南](#使用指南)
+[![Release](https://img.shields.io/github/v/release/koven2049/abacat?label=release)](CHANGELOG.md)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Node](https://img.shields.io/badge/node-%E2%89%A5%2022.15-339933.svg)](https://nodejs.org/)
+[![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Ubuntu-lightgrey.svg)](#快速开始)
 
-账房猫统计 Codex、Claude Code 等 AI 编程工具的 Token 用量，按 API 费率估算费用。在电脑或手机上[按模型和 Agent 比较缓存读取量与命中率](docs/dashboard.zh.md#缓存分析)，再查看[单次会话的 Token 构成、耗时和上下文](docs/dashboard.zh.md#会话分析)。
+[English](README.md) · 简体中文　|　[快速开始](#快速开始) · [选不选账房猫](#选不选账房猫) · [多设备使用](#多设备使用) · [开发与部署](#开发与部署) · [使用指南](#使用指南)
+
+账房猫是本地优先的 AI 编程工具用量账本。统计 Codex、Claude Code 等 Agent 的 Token 用量，按 API 费率估算费用，并覆盖多台电脑和手机：[按模型和 Agent 比较缓存读取量与命中率](docs/dashboard.zh.md#缓存分析)，再查看[单次会话的 Token 构成、耗时和上下文](docs/dashboard.zh.md#会话分析)。
+
+<div align="center">
+  <video src="https://github.com/user-attachments/assets/6facf2f9-6009-41ef-ba41-c2d78849a6ba" width="520" controls muted autoplay loop playsinline></video>
+</div>
 
 ![主电脑上的账房猫看板与台式电脑、笔记本电脑和手机相连。两台电脑是用量采集端，手机显示看板或小组件。](docs/images/device-overview.zh.svg)
 
 图中是多台电脑和手机共用一个看板的部署示例。单机使用时，看板和采集端可以在同一台电脑上运行。
 
-每台设备独立记账，对话和代码留在本机。账房猫不收集遥测数据。
+**每台设备独立记账，对话和代码留在本机。账房猫不收集遥测数据。**
 
 [在线演示（支持匿名登录）](https://abacat.koven2049.app) · [预览电脑看板](docs/images/web-demo.zh.webp) · [预览手机看板](docs/images/mobile-demo.zh.webp)
 
@@ -48,6 +57,15 @@ https://github.com/koven2049/abacat/archive/refs/heads/main.zip
 登录后，在「用量」中查看本机记录。若暂无记录，请在本机使用 Codex 或 Claude Code 等工具完成一次对话，再选择「立即采集」。
 
 账房猫启动时采集一次用量，此后每 15 分钟自动采集。关闭终端后仍会继续运行。重启电脑后，在原文件夹中再次运行启动命令即可。
+
+## 选不选账房猫
+
+- **本地优先，注重隐私。** 账本、对话和代码留在自己的设备上——无账号、无云端、无遥测。
+- **多设备是设计起点。** 多台电脑向一个看板上报；手机查看用量，可添加主屏幕或锁屏小组件。
+- **面向 Agent 的分析。** 按模型和 Agent 比较缓存读取与命中率，单会话的 Token、耗时与上下文构成，按 API 费率计价。
+- **部署轻量。** 每台设备一个 Node.js 进程——无需 Docker、无需数据库、无需浏览器扩展。
+
+需要云端团队看板、组织级预算或 SSO 时请选其他方案：账房猫有意只运行在你自己这一侧。
 
 ## 多设备使用
 

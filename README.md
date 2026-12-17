@@ -1,14 +1,23 @@
 # Abacat
 
-English · [简体中文](README.zh.md)　|　[Quick start](#quick-start) · [Multiple devices](#multiple-devices) · [Development and deployment](#development-and-deployment) · [More guides](#more-guides)
+[![Release](https://img.shields.io/github/v/release/koven2049/abacat?label=release)](CHANGELOG.md)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Node](https://img.shields.io/badge/node-%E2%89%A5%2022.15-339933.svg)](https://nodejs.org/)
+[![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Ubuntu-lightgrey.svg)](#quick-start)
 
-Abacat tracks token usage from AI coding tools such as Codex and Claude Code. It estimates costs at API rates. On your computer or phone, [compare cache reads and hit rates by model and agent](docs/dashboard.md#cache-analysis), then [inspect tokens, timing, and context for a session](docs/dashboard.md#session-analysis).
+English · [简体中文](README.zh.md)　|　[Quick start](#quick-start) · [When to choose Abacat](#when-to-choose-abacat) · [Multiple devices](#multiple-devices) · [Development and deployment](#development-and-deployment) · [More guides](#more-guides)
+
+Abacat is a local-first usage ledger for AI coding tools. It tracks tokens from agents such as Codex and Claude Code, estimates costs at API rates, and works across your computers and phone: [compare cache reads and hit rates by model and agent](docs/dashboard.md#cache-analysis), then [inspect tokens, timing, and context for a session](docs/dashboard.md#session-analysis).
+
+<div align="center">
+  <video src="https://github.com/user-attachments/assets/6facf2f9-6009-41ef-ba41-c2d78849a6ba" width="520" controls muted autoplay loop playsinline></video>
+</div>
 
 ![A desktop and a laptop are connected to the same Abacat dashboard host as usage collectors. The phone is connected to that dashboard as a viewer.](docs/images/device-overview.svg)
 
 In this example, several computers and a phone share one dashboard. For a single computer, the dashboard and collector can run on the same machine.
 
-Each device keeps its own ledger, prompts, and code locally. Abacat collects no telemetry.
+**Each device keeps its own ledger, prompts, and code locally. Abacat collects no telemetry.**
 
 [Live demo (anonymous sign-in)](https://abacat.koven2049.app) · [Preview the web dashboard](docs/images/web-demo.webp) · [Preview the mobile dashboard](docs/images/mobile-demo.webp)
 
@@ -48,6 +57,15 @@ Abacat runs on macOS, Windows, and Ubuntu without Git. Sign in to your computer 
 Open **Usage** to see records from this computer. If there are no records yet, complete a conversation in a tool such as Codex or Claude Code on this computer and select **Collect now**.
 
 Abacat collects usage at startup and every 15 minutes afterward. It keeps running when you close the terminal. After restarting your computer, run the same command in the original folder.
+
+## When to choose Abacat
+
+- **Local-first and private.** Ledgers, prompts, and code stay on your machines — no accounts, no cloud, no telemetry.
+- **Multi-device by design.** Several computers report to one dashboard; phones view usage and can show Home Screen or Lock Screen widgets.
+- **Agent-aware analytics.** Cache reads and hit rates by model and agent, per-session token, timing, and context breakdowns, priced at API rates.
+- **Small footprint.** One Node.js process per device — no Docker, no database server, no browser extension.
+
+Look elsewhere if you need hosted team dashboards, organization-wide budgets, or SSO: Abacat deliberately stays on your side of the network.
 
 ## Multiple devices
 
