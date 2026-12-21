@@ -11,7 +11,7 @@
 
 账房猫在本机统计 Codex、Claude Code 等 AI 编程工具的用量，支持合并多台电脑的记录。在看板上可[按项目和任务对比](docs/dashboard.zh.md#任务分析)，找出[最费 Token 的会话](docs/dashboard.zh.md#会话分析)，查看[缓存命中率](docs/dashboard.zh.md#缓存分析)和按 API 费率估算的费用。
 
-代码和对话原文都留在本机。账房猫无需注册，也不收集遥测数据。
+代码和对话原文都留在本机。账房猫无需注册，自托管默认不采集访问数据。在线演示站使用 30 天匿名 Cookie 统计[访问量和可见停留时间](docs/dashboard-deploy.zh.md#演示站访问统计)。
 
 [在线演示（可匿名登录）](https://abacat.koven2049.app) · [电脑预览](docs/images/web-demo.zh.webp) · [手机预览](docs/images/mobile-demo.zh.webp)
 

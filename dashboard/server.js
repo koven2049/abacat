@@ -264,8 +264,12 @@ function prepareDashboard({ allowAnonymous = false } = {}) {
 
 function createServer({ dataDir, origin, revision = null, trustedProxy = false, enableExternalApi = false,
   allowAnonymous = false, autoRefreshSeconds = 0, staleAfterSeconds, collection = createCollection(),
-  verificationDir = defaultVerificationDir }) {
+  verificationDir = defaultVerificationDir, trafficOrigin = process.env.AIUSAGE_DASHBOARD_TRAFFIC_ORIGIN,
+  deploymentDir = path.resolve(__dirname, "..") }) {
   const { files, assetPrefix, landing, activeCsp, anonymousTemplate } = prepareDashboard({ allowAnonymous });
+  const traffic = allowAnonymous && origin?.startsWith("https://") && trafficOrigin === origin
+    ? require("./traffic.js").createTraffic(origin, deploymentDir) : null;
+  if (traffic) files["/visible-time.js"] = prepareAsset(fs.readFileSync(path.join(publicDir, "visible-time.js")), js);
   let anonymousAsset = { at: 0, json: "", asset: null };
   // Embed the public aggregate in the sign-in HTML so the page needs no extra request.
   function anonymousLanding() {
@@ -442,6 +446,17 @@ function createServer({ dataDir, origin, revision = null, trustedProxy = false, 
       return json(res, 200, { ok: true, ...(canSeeRevision ? { revision } : {}) });
     }
 
+    if (traffic && method === "POST" && pathname === "/traffic/duration") {
+      context.path = pathname;
+      if (req.url !== pathname || !transport.secure || !auth.acceptsMutation(req)) {
+        throw new HttpError(403, "Use the configured dashboard origin.");
+      }
+      traffic.report(req, parseObject(await readBody(req, 256)));
+      res.writeHead(204, { "Cache-Control": "no-store" });
+      res.end();
+      return;
+    }
+
     // Open PWAs can first load widget setup after a deployment. Its template fetch rejects redirects.
     const staleWidget = !Object.hasOwn(files, pathname) &&
       /^\/assets\/[a-f0-9]{16}(\/(?:widget-setup\.mjs|iphone-widget\.txt))$/.exec(pathname)?.[1];
@@ -451,11 +466,20 @@ function createServer({ dataDir, origin, revision = null, trustedProxy = false, 
       const role = entrypoint ? auth.session(req) : null;
       const active = role === "admin" || role === "guest";
       if (active) res.setHeader("Content-Security-Policy", activeCsp);
-      const file = entrypoint
+      let file = entrypoint
         ? role === "admin" ? landing.active
           : role === "guest" ? landing.guest
           : auth.setupRequired() ? landing.setup : anonymousLanding()
         : files[staleWidget || pathname];
+      if (traffic && entrypoint && role !== "admin" && file !== landing.setup) {
+        const id = traffic.begin(req, res, transport, url);
+        if (id) {
+          // Never cache an individual page ID in a shared landing asset.
+          const script = `<script defer src="/visible-time.js" data-id="${id}" data-endpoint="/traffic/duration"></script>`;
+          const html = file.body.toString().replace("</head>", script + "</head>");
+          file = prepareAsset(Buffer.from(html), file.type, 2);
+        }
+      }
       const accept = req.headers["accept-encoding"];
       const encoding = file.br && acceptsEncoding(accept, "br") ? "br"
         : file.gzip && acceptsGzip(accept) ? "gzip" : null;

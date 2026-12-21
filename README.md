@@ -11,7 +11,7 @@ English · [简体中文](README.zh.md)　|　[Quick start](#quick-start) · [To
 
 Abacat tracks usage locally from Codex, Claude Code, and other AI coding tools, with one dashboard for all your computers. Compare [projects and tasks](docs/dashboard.md#task-analysis), find [the sessions that used the most tokens](docs/dashboard.md#session-analysis), and see [cache hit rates](docs/dashboard.md#cache-analysis) and estimated costs at API rates.
 
-Your code and conversations stay on your computer. Abacat requires no account and collects no telemetry.
+Your code and conversations stay on your computer. Abacat requires no account. Self-hosted dashboards collect no telemetry by default. The live demo uses a 30-day anonymous cookie to measure [visits and visible time](docs/dashboard-deploy.md#public-demo-traffic).
 
 [Live demo (anonymous sign-in)](https://abacat.koven2049.app) · [Desktop preview](docs/images/web-demo.webp) · [Mobile preview](docs/images/mobile-demo.webp)
 

@@ -9,3 +9,4 @@ push-secret.key
 !/config/deploy.cfg.example
 /node_modules/
 /verification/
+/logs/

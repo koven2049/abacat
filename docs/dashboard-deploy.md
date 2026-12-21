@@ -263,3 +263,22 @@ Preview the deployment and check the target host and revision. Confirm the targe
 uncommitted changes. Deployment updates the host to the published revision and keeps its local settings.
 
 </details>
+
+## Public demo traffic
+
+Traffic logging is off by default. On a public demo with anonymous access enabled, set
+`AIUSAGE_DASHBOARD_TRAFFIC_ORIGIN=https://<demo-host>` for the `ui serve` process.
+The value must match `--origin` exactly. Restart after setting or removing the variable.
+Use `--trusted-proxy` only when the proxy replaces the client IP and country headers.
+
+Each successful landing or guest dashboard load counts once. Switching tabs within the page adds no views.
+A random first-party cookie lasts 30 days. Admin views, background requests, prefetches and known monitors
+are excluded. Set the site's `traffic_exclude=1` cookie to exclude your own visits.
+The browser sends cumulative visible seconds to the same site's `POST /traffic/duration`.
+Use the largest value per page ID. Missing reports mean the duration is unknown.
+
+The service account writes `logs/traffic.jsonl` under the deployment root. Each line contains a timestamp,
+host, route, anonymous visitor digest, page ID, referring domain, recognized campaign source, country, device
+and estimated visitor type, or a duration for that page. Logs omit IP addresses, raw headers, query strings,
+credentials and page contents. Use one writer per directory. Keep the directory across deployments.
+The log rotates at 8 MiB and retains up to 32 numbered archives.

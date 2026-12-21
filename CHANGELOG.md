@@ -2,6 +2,10 @@
 
 [简体中文](docs/CHANGELOG.zh.md)
 
+## 1.1.3 - 2026-12-21
+
+- Public demo operators can enable local traffic logs and measure how long pages stay visible. Both features are off by default.
+
 ## 1.1.2 - 2026-12-21
 
 - The desktop **Cross-platform agents** panel lists token counts for each agent used through Orca. Select an agent to open matching sessions.
