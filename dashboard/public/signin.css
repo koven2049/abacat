@@ -14,3 +14,12 @@
 .login-panel > button { margin-top: .75rem; }
 
 #password-setup .command { margin-block: .75rem; }
+.public-tasks {
+  width: min(100% - 2 * var(--edge), 42rem);
+  margin: 0 auto 2rem;
+  padding: 1.2rem 1.4rem 1.4rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.public-tasks h2 { font-size: 1.05rem; text-align: center; }

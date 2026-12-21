@@ -99,7 +99,7 @@ function setTheme(value = theme) {
   const dark = value === "dark" || (value === "system" && darkScheme.matches);
   settings.dataset.theme = dark ? "dark" : "light";
   byId("theme").value = value;
-  byId("theme-color").content = dark ? "#101c18" : "#f2f5f2";
+  byId("theme-color").content = getComputedStyle(settings).getPropertyValue("--canvas").trim();
 }
 
 function showMessage(element, message) {

@@ -2,6 +2,15 @@
 
 [简体中文](docs/CHANGELOG.zh.md)
 
+## 1.1.0 - 2026-12-21
+
+- Compare token use by task and project. Review sessions, correct categories, merge projects and hide private titles. Project names and session titles can be synced separately over trusted SSH.
+- Rank built-in tools, skills and MCP servers by calls, retries and response size. Open related sessions, review 12 token-saving tips and compare similar tasks. Sharing tool statistics over SSH is opt-in.
+- Keep the same date range across desktop views. On macOS, filter sessions launched from Orca without counting their usage twice.
+- Browse sessions and tool rankings on mobile. Use Display mode to turn a spare phone into a usage monitor.
+- Sync pricing caches from the dashboard host to collectors over signed HTTPS or trusted SSH.
+- Watch the [20-second demo](docs/media/abacat-demo.mp4) or download the [bilingual highlights page](docs/highlights.html) and open it in your browser.
+
 ## 1.0.2 - 2026-12-17
 
 - Shorten both quick starts and link directly to illustrated device setup and Mac hosting instructions.

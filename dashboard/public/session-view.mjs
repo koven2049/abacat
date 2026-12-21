@@ -168,12 +168,12 @@ function sessionMeta(row, f) {
     .filter(Boolean).join(" · ");
 }
 
-function sessionDetail(detail, { t, f, cacheOpen }) {
+function sessionDetail(detail, { t, f, cacheOpen, showEntryPoint }) {
   const stat = (label, shown, value = shown) => `<div><dt>${label}</dt><dd title="${escape(value)}">${shown}</dd></div>`;
   const model = detail.model || detail.models?.[0];
   const others = Array.isArray(detail.models) ? detail.models.filter(id => id !== model).join(" · ") : "";
   return `<h2 class="session-title">${escape(model || t("会话", "Session"))}</h2>
-    <p class="session-note">${escape(sessionMeta(detail, f))}</p>
+    <p class="session-note">${showEntryPoint ? sessionEntryBadge(detail) : ""}${escape(sessionMeta(detail, f))}</p>
     ${others ? `<p class="session-note">${t("其他模型", "Other models")} · ${escape(others)}</p>` : ""}
     <dl class="session-totals">
       ${stat(t("累计 Token", "Total tokens"), f.compact(detail.totalTokens), f.whole(detail.totalTokens))}
@@ -201,6 +201,12 @@ let sortGroupId = 0;
 const rowModels = row => [row.model, ...(Array.isArray(row.models) ? row.models : [])].filter(Boolean);
 const agentMatches = (row, id) => !id || row.agentId === id;
 const modelMatches = (row, id) => !id || rowModels(row).includes(id);
+const isOrca = row => row.entryPoint === "orca";
+const entryPointMatches = (row, id) => !id || (isOrca(row) ? "orca" : "other") === id;
+
+function sessionEntryBadge(row) {
+  return isOrca(row) ? '<span class="session-entry-badge">Orca</span> ' : "";
+}
 
 function sortRows(a, b, sort) {
   const field = sortFields[sort];
@@ -224,7 +230,7 @@ function sortControls(name, sort, t) {
   </div>`;
 }
 
-function sessionRow(row, { f, t, selected, byDay, model }) {
+function sessionRow(row, { f, t, selected, byDay, model, showEntryPoint }) {
   const stamp = byDay ? f.clock(row.lastActive) : f.date(row.lastActive);
   const agent = row.agentName || row.agentId;
   const device = row.deviceName || row.deviceId;
@@ -233,7 +239,7 @@ function sessionRow(row, { f, t, selected, byDay, model }) {
     positive(row.durationMs) && f.duration(row.durationMs) +
       (row.timingPartial ? t("（部分）", " (partial)") : "")].filter(Boolean).join(" · ");
   return `<li><button type="button" class="session-row" data-session-id="${escape(row.id)}"${row.id === selected ? ' aria-current="true"' : ""}>
-    <span class="session-row-name"><strong>${[stamp && `<time datetime="${new Date(row.lastActive).toISOString()}">${stamp}</time>`,
+    <span class="session-row-name"><strong>${showEntryPoint ? sessionEntryBadge(row) : ""}${[stamp && `<time datetime="${new Date(row.lastActive).toISOString()}">${stamp}</time>`,
       escape(agent), escape(device)].filter(Boolean).join(" · ") || t("会话", "Session")}</strong>
       <small>${escape(metadata)}</small></span>
     <span class="session-row-values"><strong>${f.money(row.costUSD)}${row.costPartial && row.costUSD != null ? "*" : ""}</strong>
@@ -248,7 +254,7 @@ function sessionRows(rows, options) {
     if (!groups.has(day)) groups.set(day, []);
     groups.get(day).push(sessionRow(row, options));
   }
-  return [...groups].map(([day, items]) => `${day ? `<h3 class="session-day">${day}</h3>` : ""}
+  return [...groups].map(([day, items]) => `${day && day !== options.previousDay ? `<h3 class="session-day">${day}</h3>` : ""}
     <ul class="session-rows">${items.join("")}</ul>`).join("");
 }
 
@@ -292,18 +298,21 @@ function sessionSummary(rows, f, t) {
 
 export function createSessionView(root, {
   locale = () => "zh-CN", timezone = () => undefined, mode = "desktop",
-  onBack, onDetailChange, onClearFilter, filterHost,
+  onBack, onDetailChange, onClearFilter, filterHost, sessionKeys,
   fetcher = (path, opts) => globalThis.fetch("/api/v1" + path, opts),
 } = {}) {
   const phone = mode === "mobile";
   const owner = root.ownerDocument;
   const sortName = "session-sort-" + ++sortGroupId;
+  const evidence = sessionKeys ? new Set(sessionKeys) : null;
   let highlighted;
   root.classList.add("session-view", phone ? "session-phone" : "session-desktop");
   let query, selectFirst, listRequest, detailRequest, scopedRows, rows, partial;
   let selected, detail, listFailed, detailFailed, destroyed = false;
-  let prefill = {}, agent = "", model = "", sort = "latest";
+  let prefill = {}, agent = "", model = "", entryPoint = "", sort = "latest";
   let listScroll = 0, lastLanguage, lastTimezone;
+  const pageSize = phone ? 160 : Infinity;
+  let visibleRows = pageSize, moreObserver;
 
   const wideDesktop = () => !phone && !owner.defaultView?.matchMedia?.("(max-width: 52rem)")?.matches;
 
@@ -366,10 +375,16 @@ export function createSessionView(root, {
     if (agent && !agents.has(agent)) agents.set(agent, agent === prefill.agent ? prefill.label || agent : agent);
     if (model && !models.has(model)) models.set(model, model === prefill.model ? prefill.label || model : model);
     const ordered = options => [...options].sort((a, b) => f.compare(a[1], b[1]));
+    const entryControl = !phone && (entryPoint || scopedRows?.some(isOrca))
+      ? selectControl("entryPoint", t("会话入口", "Session entry point"), [
+        ["", t("全部入口", "All entry points")], ["orca", "Orca"],
+        ["other", t("其他或未识别", "Other or unknown")],
+      ], entryPoint)
+      : "";
     return `${selectControl("agent", t("会话 Agent", "Session agent"),
       [["", t("全部 Agent", "All agents")], ...ordered(agents)], agent)}
       ${selectControl("model", t("会话模型", "Session model"),
-      [["", t("全部模型", "All models")], ...ordered(models)], model)}`;
+      [["", t("全部模型", "All models")], ...ordered(models)], model)}${entryControl}`;
   }
 
   function toolbar(f, t) {
@@ -391,10 +406,30 @@ export function createSessionView(root, {
     if (listFailed) return retry("list", t("无法加载会话。", "Couldn’t load sessions."), t);
     if (!rows) return `<p class="session-status" role="status">${t("正在加载会话…", "Loading sessions…")}</p>`;
     return `${partial ? `<p class="session-list-note">${t("部分设备或来源缺少会话数据。", "Some devices or sources lack session data.")}</p>` : ""}
-    ${rows.length ? `${sessionRows(rows, { f, t, selected, model, byDay: sort === "latest" })}
+    ${rows.length ? `${sessionRows(phone ? rows.slice(0, visibleRows) : rows, {
+      f, t, selected, model, byDay: sort === "latest", showEntryPoint: !phone,
+    })}
+    ${rows.length > visibleRows ? `<button type="button" class="session-clear" data-session-command="more">${t("更多会话", "More sessions")}</button>` : ""}
     ${rows.some(row => row.costPartial && row.costUSD != null) ? `<p class="session-list-note">${t("* 仅含已知费用", "* Known costs only")}</p>` : ""}`
-      : `<p class="session-status" role="status">${agent || model ? t("没有匹配的会话。", "No matching sessions.")
+      : `<p class="session-status" role="status">${agent || model || entryPoint || evidence ? t("没有匹配的会话。", "No matching sessions.")
         : t("所选范围暂无会话。", "No sessions in this selection.")}</p>`}`;
+  }
+
+  // Filter, sort and total the entire range, but only build phone rows as they approach the viewport.
+  function showMore(button) {
+    if (destroyed || selected || !root.contains(button)) return;
+    const start = visibleRows;
+    const f = formatters(locale(), timezone());
+    const byDay = sort === "latest";
+    visibleRows += pageSize;
+    button.insertAdjacentHTML("beforebegin", sessionRows(rows.slice(start, visibleRows), {
+      f, t: local(locale()), selected, model, byDay, previousDay: byDay ? f.day(rows[start - 1].lastActive) : "",
+    }));
+    if (button === owner.activeElement) focus("sessionId", rows[start].id);
+    if (rows.length <= visibleRows) {
+      moreObserver?.disconnect();
+      button.remove();
+    }
   }
 
   function retry(kind, message, t) {
@@ -415,11 +450,13 @@ export function createSessionView(root, {
     const selectors = { sessionId: "[data-session-id]", sessionCommand: "[data-session-command]",
       sessionSlice: "[data-session-slice]",
       sessionControl: "[data-session-control]", sessionList: "[data-session-list]", sessionDetail: "[data-session-detail]" };
-    const area = filterHost && key === "sessionControl" && (value === "agent" || value === "model") ? filterHost : root;
+    const facet = key === "sessionControl" && ["agent", "model", "entryPoint"].includes(value);
+    const area = filterHost && facet ? filterHost : root;
     let target = key === "cacheSummary" ? root.querySelector(".cache-summary > summary")
       : Array.from(area.querySelectorAll(selectors[key])).find(element =>
         element.dataset[key] === value && (element.type !== "radio" || element.checked));
     if (!target && key === "sessionId") target = root.querySelector("[data-session-list]");
+    if (!target && facet && value === "entryPoint") target = area.querySelector('[data-session-control="agent"]');
     if (!target && (key === "cacheSummary" || key === "sessionSlice")) target = root.querySelector("[data-session-detail]");
     if (value === "back" && !target?.getClientRects().length) target = root.querySelector("[data-session-detail]");
     target?.focus({ preventScroll: true });
@@ -445,7 +482,7 @@ export function createSessionView(root, {
           ${phone ? `<strong>${t("会话分析", "Session analysis")}</strong>` : ""}
         </div>
         <div class="session-detail-body">${detailFailed ? retry("detail", t("无法加载此会话。", "Couldn’t load this session."), t)
-          : detail ? sessionDetail(detail, { t, f, cacheOpen })
+          : detail ? sessionDetail(detail, { t, f, cacheOpen, showEntryPoint: !phone })
           : `<p class="session-status" role="status">${t("正在加载分析…", "Loading session analysis…")}</p>`}</div>
       </section>` : "";
     // Selecting a row or receiving its diagnostics leaves filters and list DOM intact.
@@ -465,10 +502,18 @@ export function createSessionView(root, {
       if (active && (target || !root.contains(owner.activeElement))) return focus(...active);
       return;
     }
+    moreObserver?.disconnect();
     root.innerHTML = `${toolbar(f, t)}<section class="session-list" data-session-list="" tabindex="-1"
       aria-label="${t("会话列表", "Sessions")}">${listContent(f, t)}</section>${panel}`;
     const newList = root.querySelector(".session-list");
     if (newList) newList.scrollTop = previousScroll;
+    const more = newList?.querySelector('[data-session-command="more"]');
+    if (more && typeof IntersectionObserver !== "undefined") {
+      moreObserver = new IntersectionObserver(entries => {
+        if (entries.some(entry => entry.isIntersecting)) showMore(more);
+      }, { root: mobileScroll(), rootMargin: "400px 0px" });
+      moreObserver.observe(more);
+    }
     if (active) return focus(...active);
   }
 
@@ -525,7 +570,9 @@ export function createSessionView(root, {
   }
 
   function applyFilters({ autoSelect = false, refresh = false } = {}) {
-    rows = scopedRows?.filter(row => agentMatches(row, agent) && modelMatches(row, model))
+    if (!refresh) visibleRows = pageSize;
+    rows = scopedRows?.filter(row =>
+      agentMatches(row, agent) && modelMatches(row, model) && entryPointMatches(row, entryPoint))
       .sort((a, b) => sortRows(a, b, sort));
     const first = autoSelect && selectFirst && rows?.[0]?.id;
     if (selected && !rows?.some(row => row.id === selected)) {
@@ -549,7 +596,7 @@ export function createSessionView(root, {
       if (controller.signal.aborted) return;
       if (!Array.isArray(payload?.sessions) || payload.sessions.some(row =>
         typeof row?.id !== "string" || !row.id)) throw new Error("Invalid session list");
-      scopedRows = payload.sessions;
+      scopedRows = evidence ? payload.sessions.filter(({ id }) => evidence.has(id)) : payload.sessions;
       partial = payload.partial === true;
     } catch {
       if (controller.signal.aborted) return;
@@ -567,14 +614,20 @@ export function createSessionView(root, {
       lastLanguage !== locale() || lastTimezone !== timezone();
     const nextAgent = filters.agent || "", nextModel = filters.model || "";
     const seeded = resetFilters || prefill.agent !== nextAgent || prefill.model !== nextModel;
-    prefill = { agent: nextAgent, model: nextModel, label: filters.label, deviceName: filters.deviceName };
+    const nextEntryPoint = !phone && (filters.entryPoint === "orca" || filters.entryPoint === "other")
+      ? filters.entryPoint : "";
+    const entrySeeded = resetFilters || prefill.entryPoint !== nextEntryPoint;
+    if (entrySeeded) entryPoint = nextEntryPoint;
+    prefill = {
+      agent: nextAgent, model: nextModel, entryPoint: nextEntryPoint, label: filters.label, deviceName: filters.deviceName,
+    };
     if (seeded) {
       agent = nextAgent;
       model = nextModel;
     }
-    selectFirst = first;
+    selectFirst = Boolean(evidence) || first;
     if (query === next) {
-      const applied = seeded ? applyFilters({ autoSelect: true }) : wordingChanged ? paint() : undefined;
+      const applied = seeded || entrySeeded ? applyFilters({ autoSelect: true }) : wordingChanged ? paint() : undefined;
       return refresh ? requestList({ refresh: true }) : applied;
     }
     back({ notify: false, repaint: false });
@@ -592,13 +645,17 @@ export function createSessionView(root, {
         break;
       case "agent": agent = value; break;
       case "model": model = value; break;
+      case "entryPoint":
+        if (phone || !["", "orca", "other"].includes(value)) return;
+        entryPoint = value;
+        break;
       default: return;
     }
     const list = root.querySelector(".session-list");
     if (list) list.scrollTop = 0;
     if (sessionControl === "sort") return applyFilters();
     const applied = applyFilters({ autoSelect: true });
-    if (!agent && !model && !value && (prefill.agent || prefill.model)) onClearFilter?.();
+    if (sessionControl !== "entryPoint" && !agent && !model && (prefill.agent || prefill.model)) onClearFilter?.();
     return applied;
   }
 
@@ -610,6 +667,7 @@ export function createSessionView(root, {
     const { sessionId, sessionCommand } = button.dataset;
     if (sessionId) return open(sessionId);
     switch (sessionCommand) {
+      case "more": return showMore(button);
       case "back": return back();
       case "retry-list": return requestList();
       case "retry-detail": return open(selected);
@@ -635,10 +693,11 @@ export function createSessionView(root, {
   owner.addEventListener?.("keydown", dismissSlice, true);
   return {
     load,
-    selection: () => ({ agent, model, sort }),
+    selection: () => ({ agent, model, sort, ...(phone ? {} : { entryPoint }) }),
     close: () => back(),
     destroy() {
       destroyed = true;
+      moreObserver?.disconnect();
       listRequest?.abort();
       detailRequest?.abort();
       back({ notify: false, repaint: false });

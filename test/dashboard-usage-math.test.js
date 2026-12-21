@@ -3,6 +3,23 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const { dailyUsage, rangeDays, shiftDate, sumUsage } = require("../dashboard/public/usage-math.mjs");
+const { adjacentPeriod } = require("../dashboard/public/usage-days.mjs");
+
+test("report navigation keeps the span and restores presets at today's boundary", () => {
+  const today = "2025-01-01";
+  const shift = (from, to, direction) => adjacentPeriod({ from, to, today }, direction);
+  assert.deepEqual(shift(today, today, -1), { from: "2024-12-31", to: "2024-12-31", preset: "yesterday" });
+  assert.deepEqual(shift("2024-12-31", "2024-12-31", 1), { from: today, to: today, preset: "today" });
+  for (const days of [7, 30, 90]) {
+    const from = shiftDate(today, 1 - days);
+    const earlier = shift(from, today, -1);
+    assert.equal(earlier.to, shiftDate(from, -1));
+    assert.equal(rangeDays(earlier.from, earlier.to), days);
+    assert.equal(earlier.preset, undefined);
+    assert.deepEqual(shift(earlier.from, earlier.to, 1), { from, to: today, preset: days + "d" });
+  }
+  assert.deepEqual(shift("2024-12-27", "2024-12-30", 1), { from: "2024-12-29", to: today });
+});
 
 function usage(totalTokens, costUSD, state = "ok", costPartial = false) {
   return { totalTokens, costUSD, state, costPartial };

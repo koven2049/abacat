@@ -135,7 +135,8 @@ function jsonlProvider(definition) {
     ...definition,
     roots: () => roots().map((dir) => ({ source: id, dir: path.resolve(dir), filename })),
     async *discover(context) {
-      const matches = (name) => filename ? name === filename : name.endsWith(".jsonl");
+      const matches = (name) => filename ? name === filename
+        : name.endsWith(".jsonl") || (id === "codex" && context.includeZstd && name.endsWith(".jsonl.zst"));
       for (const dir of roots()) {
         for await (const file of walk(path.resolve(dir), matches, (error, origin) =>
           reportIssue(context, id, errorCode(error), origin))) {

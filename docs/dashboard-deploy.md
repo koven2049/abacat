@@ -205,6 +205,14 @@ and keep credential headers and request bodies out of logs. Run the widget on th
 shows today's usage. For QR code expiry and response fields, see [mobile sessions](api.md#mobile-dashboard-session)
 and [widget requests](api.md#iphone-lock-screen-widget).
 
+## WeChat domain verification
+
+If WeChat provides a plain-text domain verification file whose name is 32 lowercase hexadecimal
+characters plus `.txt`, place it unchanged in the `verification/` directory under the deployment
+root. The dashboard serves `/<filename>` at the site root without sign-in, and only at that root
+path. The directory is not committed to Git and is excluded from deployment sync; remove the file
+to stop serving it.
+
 ## Upgrades
 
 | Run from | Preview | Deploy |

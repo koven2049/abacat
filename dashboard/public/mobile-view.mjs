@@ -15,6 +15,8 @@ const icons = {
   overview:
     '<rect x="3.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.8"/>',
   detail: '<path d="M10 3.2a9 9 0 1 0 10.8 10.9H10z"/><path d="M14 2.4v7.7h7.6A9 9 0 0 0 14 2.4z"/>',
+  sessions: '<path d="M20.5 13a4 4 0 0 1-4 4H10l-6 4v-4.8a4 4 0 0 1-1-2.7V7a4 4 0 0 1 4-4h9.5a4 4 0 0 1 4 4zM7.5 8h8m-8 4H12"/>',
+  tools: '<path d="M21 6.5a6 6 0 0 1-7.6 7.6l-6.5 6.5a2.5 2.5 0 0 1-3.5-3.5l6.5-6.5A6 6 0 0 1 17.5 3l-4 4 3.5 3.5z"/>',
   monitor:
     '<rect x="2.5" y="3.8" width="19" height="13.2" rx="2.6"/><path d="M8 20.5h8M12 17v3.5"/><path d="m6 12 3-3 3 2.6L17 7"/>',
   shrink: '<path d="M9 4v5H4m11-5v5h5M9 20v-5H4m11 5v-5h5"/>',
@@ -146,13 +148,13 @@ export function createMobileView({ screen, sheet, state: s, t, api, language, cl
     "7d": t(s.outdated ? "7 天" : "近 7 天", "7 days"),
     "30d": t(s.outdated ? "30 天" : "近 30 天", "30 days"),
   });
-  const range = () => ({ today: 1, "24h": "24h", "7d": 7, "30d": 30 })[s.period];
+  const range = (period = s.period) => ({ today: 1, "24h": "24h", "7d": 7, "30d": 30, "90d": 90 })[period];
   const periodName = () => periodNames()[s.period];
   const groups = () => ({
     model: t("模型", "Models"), agent: t("Agent", "Agents"), device: t("设备", "Devices"),
   });
   function detailToggle() {
-    const sections = { tokens: t("Token 用量", "Token usage"), cache: t("缓存", "Cache"), sessions: t("会话", "Sessions") };
+    const sections = { tokens: t("Token 用量", "Token usage"), cache: t("缓存", "Cache") };
     const controls = toggle("detail-section", sections, s.section, "segmented detail-toggle");
     controls.setAttribute("role", "group");
     return named(controls, t("明细内容", "Details sections"));
@@ -170,12 +172,13 @@ export function createMobileView({ screen, sheet, state: s, t, api, language, cl
     .format(time);
   const clock = time => format(time, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   const shortDate = time => format(time, { month: "short", day: "numeric" });
-  let data, opener, sessions, cacheView, loadedReport, overviewCacheOpen;
+  let data, opener, sessions, cacheView, tools, loadedReport, overviewCacheOpen;
 
   function stopAnalysis() {
     sessions?.destroy();
     cacheView?.destroy();
-    sessions = cacheView = loadedReport = null;
+    tools?.destroy();
+    sessions = cacheView = tools = loadedReport = null;
   }
 
   function cacheSummary(open) {
@@ -199,7 +202,7 @@ export function createMobileView({ screen, sheet, state: s, t, api, language, cl
   }
 
   function analysisScope() {
-    const days = range();
+    const days = range(sessions ? s.sessionPeriod ?? s.period : s.period);
     const rolling = days === "24h";
     const to = s.report.today;
     return { to, from: shiftDate(to, rolling ? -1 : 1 - days), device: data.device, rolling };
@@ -212,7 +215,7 @@ export function createMobileView({ screen, sheet, state: s, t, api, language, cl
     return { ...scope, model, agent, device, deviceName, label };
   }
 
-  // Keep the overview independent of the two interactive detail views. Ignore
+  // Keep the overview independent of the interactive detail views. Ignore
   // late module loads when the user changes sections or leaves the preview.
   function lazyAnalysis(root, create) {
     let view, generation = 0;
@@ -242,7 +245,12 @@ export function createMobileView({ screen, sheet, state: s, t, api, language, cl
 
   function analysisMount() {
     const root = el("div");
-    if (s.section === "sessions") {
+    if (s.page === "tools") {
+      tools = lazyAnalysis(root, async () => {
+        const { createMobileTools } = await import("./mobile-tools.mjs");
+        return target => createMobileTools(target, { api, language, t, el, icon, state: s.tools });
+      });
+    } else if (s.page === "sessions") {
       sessions = lazyAnalysis(root, async () => {
         const { createSessionView } = await import("./session-view.mjs");
         return target => createSessionView(target, {
@@ -257,15 +265,15 @@ export function createMobileView({ screen, sheet, state: s, t, api, language, cl
         return target => createCacheView(target, { locale: language, mode: "mobile", fetcher: api, onSessions: openSessions });
       });
     }
-    return el("section", "details details-" + s.section, root);
+    return el("section", "details details-" + (cacheView ? "cache" : s.page), root);
   }
 
   function loadAnalysis() {
-    if (!sessions && !cacheView) return;
-    const scope = analysisScope();
+    if (!sessions && !cacheView && !tools) return;
     const refresh = loadedReport != null && loadedReport !== s.report;
-    if (sessions) sessions.load(sessionFilters(scope), { refresh });
-    else cacheView?.load(scope, { refresh });
+    if (tools) tools.load(s.tools.preset, { refresh });
+    else if (sessions) sessions.load(sessionFilters(analysisScope()), { refresh });
+    else cacheView.load(analysisScope(), { refresh });
     loadedReport = s.report;
   }
 
@@ -363,7 +371,7 @@ export function createMobileView({ screen, sheet, state: s, t, api, language, cl
   function notes(partialModelCost = false) {
     const lines = [];
     if (s.wakeFailed && s.ambient) lines.push(control("retry-wake", null, "text-link",
-      t("未能保持常亮，点按重试", "Screen may sleep. Tap to retry.")));
+      t("屏幕可能会熄灭，点按重试", "Screen may sleep. Tap to retry.")));
     if (!data.devices.length) lines.push(t("没有可见设备。请在完整版看板中显示设备。", "No visible devices. Show a device in the full dashboard."));
     else if (data.scope.some(source => source.state === "waiting")) lines.push(
       data.scope.every(source => source.state === "waiting")
@@ -558,20 +566,35 @@ export function createMobileView({ screen, sheet, state: s, t, api, language, cl
       groupToggle(), donut(chartRows, selected, expanded), list, agent ? agentModels(agent, tokens) : null)];
   }
 
+  function dateTabs() {
+    if (s.page === "tools") return toggle("tool-period", {
+      "7d": t("近 7 天", "7 days"), "30d": t("近 30 天", "30 days"), "90d": t("近 90 天", "90 days"),
+    }, s.tools.preset, "date-tabs");
+    const periods = periodNames();
+    if (s.page === "sessions") return toggle("period", {
+      today: periods.today, "24h": "24h", "7d": t("7 天", "7d"), "30d": t("30 天", "30d"), "90d": t("90 天", "90d"),
+    }, s.sessionPeriod ?? s.period, "date-tabs");
+    return toggle("period", { ...periods, "24h": t("24 小时", "24h") }, s.period, "date-tabs");
+  }
+
   function header() {
-    const title = s.page === "overview" ? brand() : el("h1", "detail-title", t("用量明细", "Breakdown"));
+    const titles = { details: t("用量明细", "Breakdown"), sessions: t("会话分析", "Session analysis"),
+      tools: t("工具与技能", "Tools & skills") };
+    const title = s.page === "overview" ? brand() : el("h1", "detail-title", titles[s.page]);
     return el("header", "mobile-header",
-      el("div", "split", title, el("div", "mobile-tools", data && !sessions ? devicePicker() : null,
+      el("div", "split", title, el("div", "mobile-tools", data && !sessions && !tools ? devicePicker() : null,
         preview ? null : named(control("menu", null, "icon-button", icon("more")), t("更多", "More")))),
-      data ? el("div", "date-row split", toggle("period", { ...periodNames(), "24h": t("24 小时", "24h") },
-        s.period, "date-tabs"), sync()) : null);
+      data ? el("div", "date-row split", dateTabs(), tools ? control("tool-refresh", null, "adjust",
+        t("刷新", "Refresh"), icon("refresh")) : sync()) : null);
   }
 
   function navigation() {
     const nav = named(el("nav", "mobile-nav"), t("主要功能", "Main navigation"));
     for (const [key, symbol, label] of [["overview", "overview", t("概览", "Overview")],
-      ["details", "detail", t("明细", "Details")], ["ambient", "monitor", t("常亮", "Always on")]]) {
-      const button = control(key, null, "", icon(symbol), label);
+      ["details", "detail", t("明细", "Details")], ["sessions", "sessions", t("会话", "Sessions")],
+      ["tools", "tools", t("工具", "Tools")], ["ambient", "monitor", t("看板", "Display")]]) {
+      if (key === "tools" && !s.tools) continue;
+      const button = control(key === "sessions" ? "session-list" : key, null, "", icon(symbol), label);
       if (s.page === key) button.setAttribute("aria-current", "page");
       nav.append(button);
     }
@@ -583,7 +606,7 @@ export function createMobileView({ screen, sheet, state: s, t, api, language, cl
     const date = snapshotDate();
     const head = el("header", "display-head", brand(), devicePicker(), adjust(duration),
       el("span", "calendar", date), el("time", "display-time"),
-      named(control("exit", null, "icon-button", icon("shrink")), t("退出常亮看板", "Exit always-on display")));
+      named(control("exit", null, "icon-button", icon("shrink")), t("退出看板", "Exit display")));
     const devices = el("div", "display-devices");
     for (const row of deviceChoices(data.devices, language())) {
       const active = row.id === data.device;
@@ -616,10 +639,11 @@ export function createMobileView({ screen, sheet, state: s, t, api, language, cl
     const activeCache = active?.closest(overviewCache);
     overviewCacheOpen = screen.querySelector(overviewCache)?.open ?? overviewCacheOpen;
     const showDetails = !s.ambient && s.page === "details";
-    const showSessions = showDetails && s.section === "sessions";
+    const showSessions = !s.ambient && s.page === "sessions";
+    const showTools = !s.ambient && s.page === "tools";
     const showCache = showDetails && s.section === "cache";
     screen.classList.toggle("is-ambient", s.ambient);
-    if (!s.report || (sessions && !showSessions) || (cacheView && !showCache)) stopAnalysis();
+    if (!s.report || (sessions && !showSessions) || (cacheView && !showCache) || (tools && !showTools)) stopAnalysis();
     if (!s.report) {
       const message = s.error || (s.offline ? t("无法连接看板", "Can’t connect to the dashboard")
         : t("正在加载用量…", "Loading usage…"));
@@ -632,14 +656,15 @@ export function createMobileView({ screen, sheet, state: s, t, api, language, cl
     if (s.ambient) {
       screen.replaceChildren(display());
       tick();
-    } else if (sessions || cacheView) {
+    } else if (sessions || cacheView || tools) {
       screen.querySelector(".mobile-header").replaceWith(header());
       screen.querySelector(".mobile-nav").replaceWith(navigation());
-      previousScroller.querySelector(".detail-toggle").replaceWith(detailToggle());
+      if (cacheView) previousScroller.querySelector(".detail-toggle").replaceWith(detailToggle());
       if (resetScroll) previousScroller.scrollTop = 0;
       loadAnalysis();
     } else {
-      const content = showDetails ? [detailToggle(), ...(showSessions || showCache ? [analysisMount()] : details())]
+      const content = showSessions || showTools ? [analysisMount()]
+        : showDetails ? [detailToggle(), ...(showCache ? [analysisMount()] : details())]
         : [notes(), el("div", "overview",
           el("div", "summary", totals(), cacheSummary(overviewCacheOpen), plot(), overviewLinks()), ranks())];
       const scroller = el("div", "mobile-scroll", ...content);
@@ -691,13 +716,14 @@ export function createMobileView({ screen, sheet, state: s, t, api, language, cl
       content.append(key === "periods" ? toggle("period", periodNames(), s.period)
         : toggle("rank", { agent: "Agent", model: t("模型", "Model") }, s.rank));
     } else if (key === "devices") {
-      const items = [{ id: "", name: all(), ...mobileUsage(s.report, range()).total }, ...deviceChoices(data.devices, language())];
+      const items = [{ id: "", name: all(), ...(!sessions && mobileUsage(s.report, range()).total) },
+        ...deviceChoices(data.devices, language())];
       const current = sessions ? s.sessionFilter?.device ?? data.device : data.device;
       for (const row of items) {
         const active = row.id === current;
-        const values = compact(row.totalTokens) + t(" Token", " tokens") + " · " + dollars(row);
+        const values = sessions ? null : el("small", "", compact(row.totalTokens) + t(" Token", " tokens") + " · " + dollars(row));
         content.append(pressed(control("device", row.id, "device-option", icon(row.id ? "laptop" : "devices"),
-          el("span", "", row.name, el("small", "", values))), active));
+          el("span", "", row.name, values)), active));
       }
     } else if (key === "agent") {
       const agent = data.groups.agent.find(row => row.id === value);
@@ -743,5 +769,6 @@ export function createMobileView({ screen, sheet, state: s, t, api, language, cl
     sheet.scrollTop = 0;
   }
 
-  return { render, openSheet, tick, dayChanged, destroy: stopAnalysis };
+  return { render, openSheet, tick, dayChanged, destroy: stopAnalysis,
+    refreshTools: () => tools?.load(s.tools.preset, { refresh: true }) };
 }

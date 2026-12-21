@@ -8,3 +8,4 @@ push-secret.key
 /config/*
 !/config/deploy.cfg.example
 /node_modules/
+/verification/

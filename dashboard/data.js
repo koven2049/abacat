@@ -131,7 +131,11 @@ function readLocalReport(db, local, file, stamp, from, to, {
       const { report } = querySessions(db, { ...opts, evidenceIndex });
       result = { report, evidenceIndex };
     } else {
-      result = { report: splitHourlyCache(query(db, opts)) };
+      // Build only matched session buckets for the panel. Full history and
+      // evidence are needed only when the user opens session analysis.
+      const report = cacheOnly ? query(db, opts) :
+        require("../lib/session-report.js").querySessions(db, { ...opts, entryPointsOnly: true }).report;
+      result = { report: splitHourlyCache(report) };
     }
     const main = fs.statSync(file, { bigint: true, throwIfNoEntry: false });
     const dailyRows = daily && [...daily.values()];
@@ -289,12 +293,19 @@ function rowCache(row) {
 
 function toolUsage(row, options) {
   const cache = options.cache && rowCache(row);
+  let orcaTokens = 0;
+  if (options.panel && Array.isArray(row.sessionUsage)) {
+    for (const part of row.sessionUsage) {
+      if (part.entryPoint === "orca") orcaTokens += part.totalTokens;
+    }
+  }
   return {
     id: row.source,
     name: getProvider(row.source)?.label ?? row.source,
     totalTokens: Number.isFinite(row.totalTokens) ? row.totalTokens : 0,
     ...summarizeRowCost(row),
     ...(cache ? { cache } : {}),
+    ...(orcaTokens ? { orcaTokens } : {}),
     credits: Number.isFinite(row.credits) ? row.credits : null,
     requests: Number.isFinite(row.requests) ? row.requests : null,
     tokenPlanRequests: Number.isFinite(row.tokenPlanRequests) ? row.tokenPlanRequests : null,
@@ -374,9 +385,11 @@ function summarizeRange(source, from, to, options) {
       toolTotal = { ...tool, ...emptyUsage, credits: null, requests: null, tokenPlanRequests: null,
         modelTokens: Object.create(null) };
       delete toolTotal.cache;
+      delete toolTotal.orcaTokens;
       tools.set(tool.id, toolTotal);
     }
     addUsage(toolTotal, tool);
+    if (tool.orcaTokens) toolTotal.orcaTokens = (toolTotal.orcaTokens ?? 0) + tool.orcaTokens;
     for (const key of ["credits", "requests", "tokenPlanRequests"]) {
       if (tool[key] !== null) toolTotal[key] = (toolTotal[key] ?? 0) + tool[key];
     }
@@ -455,7 +468,8 @@ function readUsage(options = {}) {
   const hourStarts = singleDay ? dayHourStarts(from) : null;
   const hourly = !!hourStarts || widgetTrends || (!options.external && options.hourly === true);
   const cache = mobile || (!options.external && options.panel === true);
-  const settings = { prefs, staleAfterSeconds, now, external: options.external, mobile, cache };
+  const settings = { prefs, staleAfterSeconds, now, external: options.external, mobile, cache,
+    panel: options.panel && !options.external };
   const sources = deviceReports({ from, to, incoming, hourly, cache, calendarHours: !!hourStarts,
     cacheCountsOnly: options.cacheCountsOnly }).map((device) => {
     const source = date ? summarizeDay(device, date, settings) : summarizeRange(device, from, to, settings);
@@ -523,4 +537,4 @@ function readSourceDirectory({ prefs = {}, incoming, staleAfterSeconds = default
 }
 
 module.exports = { defaultStaleAfterSeconds, readDeviceDirectory, readSourceDirectory, readUsage, summarizeRowCost, rowCache,
-  deviceReports, localDay, summarize, usagePeriod };
+  deviceReports, latestSync, localDay, summarize, usagePeriod };

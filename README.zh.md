@@ -5,19 +5,35 @@
 [![Node](https://img.shields.io/badge/node-%E2%89%A5%2022.15-339933.svg)](https://nodejs.org/)
 [![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Ubuntu-lightgrey.svg)](#快速开始)
 
-[English](README.md) · 简体中文　|　[快速开始](#快速开始) · [多设备使用](#多设备使用) · [开发与部署](#开发与部署) · [使用指南](#使用指南)
+[English](README.md) · 简体中文　|　[快速开始](#快速开始) · [工具与技能](#工具与技能) · [多设备使用](#多设备使用) · [开发与部署](#开发与部署) · [使用指南](#使用指南)
 
-账房猫在本机统计 Codex、Claude Code 等 AI 编程工具的 Token 用量，按 API 费率估算费用。您可以在一个看板上比较多台电脑的用量，查看[缓存命中率](docs/dashboard.zh.md#缓存分析)和[单次会话明细](docs/dashboard.zh.md#会话分析)。
+**Token 花在哪儿？AI 调用了哪些 MCP 服务、Skill 和内置工具？**
 
-**对话和代码留在本机。无需注册，账房猫不收集遥测数据。**
+账房猫在本机统计 Codex、Claude Code 等 AI 编程工具的用量，支持合并多台电脑的记录。在看板上可[按项目和任务对比](docs/dashboard.zh.md#任务分析)，找出[最费 Token 的会话](docs/dashboard.zh.md#会话分析)，查看[缓存命中率](docs/dashboard.zh.md#缓存分析)和按 API 费率估算的费用。
+
+代码和对话原文都留在本机。账房猫无需注册，也不收集遥测数据。
 
 [在线演示（可匿名登录）](https://abacat.koven2049.app) · [电脑预览](docs/images/web-demo.zh.webp) · [手机预览](docs/images/mobile-demo.zh.webp)
 
 <div align="center">
-  <video src="https://github.com/user-attachments/assets/6facf2f9-6009-41ef-ba41-c2d78849a6ba" width="520" controls muted autoplay loop playsinline></video>
+  <a href="docs/media/abacat-demo.mp4"><img src="docs/media/abacat-demo.gif" width="320" alt="点击播放 20 秒账房猫演示视频（有声）"></a>
 </div>
 
 ![单机可独立运行看板。多台电脑可向同一看板同步用量，手机可查看看板或小组件。](docs/images/device-overview.zh.svg)
+
+![任务分布按类别查看会话数、Token 和占比。](docs/images/tasks.zh.png)
+
+![项目与会话列出项目内会话的标题、任务类别、轮次和 Token。](docs/images/task-sessions.zh.png)
+
+## 工具与技能
+
+管理员展开 **MCP 服务**，就能看出哪个工具返回的内容最多、哪些调用在反复重试。下图用模拟数据举例，Playwright 近四分之三的返回量都来自 `browser_snapshot`。
+
+![MCP 服务排行展开 Playwright 和 GitHub，显示各工具的返回体积和重试次数。](docs/images/tools-mcp.zh.png)
+
+**Skill** 排行区分明确调用和推断调用，**内置工具** 排行能看出 AI 读了多少次文件、执行了多少次命令。电脑端的「用量诊断」还能带你回到相关会话，排查反复重试的原因。[查看使用指南](docs/dashboard.zh.md#工具与技能)
+
+![Skill 排行和两条诊断建议，分别针对 Playwright 返回量偏大和 GitHub 代码搜索反复重试。](docs/images/tools-skills.zh.png)
 
 ## 快速开始
 

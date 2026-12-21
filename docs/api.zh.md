@@ -48,6 +48,10 @@ node report.js daily --json
 
 以下接口需要管理员会话，写入还需同源。外部只读 API 不提供账本中的待定价清单。
 
+- `GET /api/v1/tools` 返回管理员专属的工具、MCP 与 Skill 统计。可选 `preset`（`today`、`yesterday`、`7d`、`30d`、`90d`，省略日期时默认 `30d`，电脑看板传入当前共享日期，初始为 `7d`）或成对 `from`/`to`（含首尾最多 90 天），以及 `device`、`agent`、`project` 和 `diagnose=1`。电脑端的 `range.lastSync` 为当前设备范围内最新的同步时间（ISO 字符串，无记录时为 `null`）。响应包含 `range`、`diagnosed`、`filters`、`coverage`、`summary`、`rankings` 与 `impacts`；`recommendations` 仅在传入 `diagnose=1` 时按需计算。覆盖数区分可分析、缺本地记录和缺远端明细的账本会话。建议的 `sessionKeys` 仅包含当前范围内可打开的会话。Skill 缺少关联证据时 `assocRequests` 和 `assocTokens` 为 `null`。
+- 管理员请求 `GET /api/v1/tools?format=mobile` 可获取手机排行。日期、设备和 Agent 筛选与电脑相同。响应只含 `range`、`filters`（设备和 Agent）、`coverage`、`summary` 和 `rankings`。排行及 MCP 子行省略 `sessionKeys` 和 `agents`。手机模式不计算诊断和优化效果，传入 `diagnose=1` 或 `project` 时返回 400。
+- `PUT /api/v1/tools/actions` 接受 `{"key":"<actionKey>","ruleId":"<ruleId>","status":"optimized|dismissed|snoozed|active"}`。标记时原样传回建议中的 `deviceId`、`projectKey`、`agent`、`category`、`targetName`、`targetKind`、`cohort`。效果追踪独立比较标记前后各 30 天的同类样本。缺少可比样本或直接指标时保持 `collecting`。
+
 - `GET /api/v1/prices?review=all` 返回可搜索、分页的价表及本机账本中缺价的模型。
   `review=pending` 只返回待定价项。`review` 对象中的 `detected` 和 `pending` 为筛选前的数量。
 - `GET /api/v1/prices/targets?model=<模型>&q=<关键词>` 返回可关联的本地和内置价格。
@@ -152,14 +156,15 @@ API 默认关闭。`--enable-external-api` 仅设置初始值。网页保存的�
 
 登录后的缓存分析、会话分析和 `format=mobile` 用量请求可附加 `cache=counts`。
 此时每个 `cache` 仅含 `input`、`read`、`write`，费用、命中率所用计数及顶层缺报标记保持不变。
-省略该参数时仍返回完整缓存数据。该选项也适用于会话的 `preset=7d` 请求。
+省略该参数时仍返回完整缓存数据。该选项也适用于会话的日期预设和 `scope=1` 请求。
 
 ## 会话分析
 
 管理员登录后可用 `GET /api/v1/usage/sessions?from=YYYY-MM-DD&to=YYYY-MM-DD`。
-首次打开可单独使用 `GET /api/v1/usage/sessions?preset=7d`，一次返回近 7 天的会话
-和筛选范围 `scope`，含 `from`、`to`、`today`、`timezone` 及可见设备 `devices`。指定筛选条件时改用日期参数。
+打开会话页时，可传 `preset`（`today`、`yesterday`、`7d`、`30d`、`90d`），或在成对的 `from` 和 `to` 上加 `scope=1`。两种请求都可按 `device` 筛选，响应另含 `scope`，提供 `from`、`to`、`today`、`timezone` 和可见设备 `devices`。
+其他筛选和详情请求使用不带 `scope` 的起止日期。
 范围含首尾两天，最长 90 天。可按 `device`、`agent`、`model` 筛选。
+会话列表与详情可包含 `entryPoint: "orca"`。缺省时入口未知，桌面端按此字段在本地筛选。
 `rolling=1` 选择截至当前小时的 24 个小时。列表返回 `sessions` 和 `partial`，
 不含隐藏设备。每项含不透明的 `id`、设备、Agent、模型、最后活动时间、
 请求数、Token、估算费用和缓存汇总。加 `id` 返回选中范围内的 `session`。
@@ -171,6 +176,12 @@ API 默认关闭。`--enable-external-api` 仅设置初始值。网页保存的�
 命中率用读取量除以三者之和。`savedUSD` 为同一批输入按普通输入价计算和按缓存价
 计算的差额，写入溢价可能使其为负。只累加可核对的金额，全部未知时为 `null`，
 部分或全部缺价时 `partial` 为真。缺少 `cache` 对象表示未上报，区别于已上报零用量。
+
+## 任务分析
+
+`GET /api/v1/tasks/summary` 不登录也可读取，只返回汇总白名单：项目数、主会话数、按类别的会话数和 Token、`tokenKnown`。可传 `preset`（`today`、`yesterday`、`7d`、`30d`、`90d`）或成对的 `from` 和 `to`（含首尾、最长 90 天），可加 `device` 和 `agent`。响应不含项目名称、项目排名、会话标题、轮次、逐条记录、会话标识、设备标识或 Agent 明细。
+
+管理员登录后可用 `GET /api/v1/tasks`，参数相同。仅管理员响应提供顶层 `lastSync`，含义同工具报告的 `range.lastSync`。返回 `summary`（项目数、主会话数、已知轮次、`roundsPartial`、Token、`tokenKnown`）、`categories`、`projects`（含 `id`、`name`、`kind`、`detail`、会话数、轮次、Token）、`sessions`（主会话的 `id`、标题、项目、设备、Agent、类别、轮次、Token、最后活动时间和 `rawCount`）以及 `devices`、`agents`。只有账本用量而没有日志的会话计入「记录缺失」类别和项目，不计入会话数，也不出现在 `sessions`。Qoder 的 `tokenKnown` 为 `false`。`PATCH /api/v1/tasks/session` 接收 `{"id":"<32 位会话 ID>","category":0..6}` 保存人工类别修正，`category: null` 清除修正。`PATCH /api/v1/tasks/project` 接收 `{"id":"<16 位项目 ID>","name":"...","mergeInto":"<项目 ID>"}` 保存显示名或合并目标。这些接口要求管理员会话和同源写入，不向 guest、外部令牌或小组件开放。
 
 ## 跨设备快照
 
@@ -189,10 +200,16 @@ HTTPS 接收器要求 `Content-Type: application/json`，最多同时读取两�
 SSH 和签名 HTTPS 快照沿用日报的模型名校验。收到旧版日报时，先核对字段、计数和金额，
 再过滤不合规的模型名并保留总额。读取历史快照时也会过滤这些模型明细。
 两种快照的日报行可附带 `modelCosts`、`cache`、`sessionUsage` 和 `sessionMetrics`。
-`sessionUsage` 按匿名会话、模型和 15 分钟时间段分组，仅含统计量和最后活动时间。
+`sessionUsage` 按匿名会话、模型和 15 分钟时间段分组，包含统计量、最后活动时间和可选的 `entryPoint`（只接受 `"orca"`）。该标记不增加用量。请先更新接收端再更新发送端。
 `sessionMetrics` 按天为同一匿名会话附带一份计时、各阶段时长及最近的上下文计数。
-会话正文、标题、原始标识、路径和工具参数不会发送。可选的 `hourlyCache` 与最近 24 个小时一一对应。
-旧设备或受限的快照可省略这些扩展字段。
+会话正文、原始标识、路径和工具参数不会发送。可选的 `hourlyCache` 与最近 24 个小时一一对应。
+可选的顶层 `taskSessions` 携带脱敏任务元数据：匿名会话 `key`、来源、项目哈希 `project` 与类型、任务类别、父会话 `parent`、首末时间、`turnsKnown` 和按本地日期计数的 `turns`。其中不含标题、项目名称、路径和对话正文。旧设备或受限的快照可省略这些扩展字段，对应会话按「记录缺失」统计。
+
+仅当发送端为当前 SSH 目标启用 `pushTo.taskNames` 时，快照在 `report` 外附带 `taskNames`。
+`projects` 和 `titles` 分别以本次任务元数据里的项目哈希和匿名会话键为索引，值为项目显示名或独立标题。
+分片只在末片附送。接收端独立加密保存，管理员读取任务详情时才解密。普通报表和签名 HTTPS 均不包含此扩展。
+同一修订可重新推送名称或撤回，历史修订不能改写当前名称。缺少独立标题时保留匿名编号。
+
 顶层 `hourly` 是截至 `lastSync` 所在小时的 24 个连续小时。可选的顶层 `hourlyTools`
 由 24 个数组组成，顺序与 `hourly` 一致。每个数组中同一 Agent 最多一行，含 `source`、
 `totalTokens`、`costUSD`、`costPartial` 和 `modelTokens`。各 Agent 汇总后须与对应小时的总量和费用一致。

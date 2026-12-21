@@ -27,6 +27,20 @@
 
 Windows 和 Linux 上的客户端须使用受支持的日志格式和路径。macOS 桌面端路径仅适用于 macOS。[价格说明](pricing.zh.md)中列有记录值和估算值的口径。
 
+## Orca 使用入口（macOS）
+
+采集时自动只读查询 `~/Library/Application Support/orca/agent-session-domain.db`，匹配本机 Orca 创建的 Claude Code、Codex 和 Antigravity 会话。账本只新增 Agent 类型和匿名会话键。已识别的关联会保留，清理 Orca 历史不会抹掉这些关联。
+
+Token、请求和费用仍取自底层 Agent 日志，同一会话只计一次。入口按创建会话的应用归类，之后在其他应用续聊也沿用该入口。仅导入、远程运行或缺少原生会话 ID 的记录无法归入 Orca。没有底层用量日志时不会推算用量。
+
+## 任务分析元数据
+
+`abacat ledger sync` 在本机根据工作目录或 Git 远程地址识别项目，提取可信的独立标题、用户提问的时间和去重标识，不保存提问与回复原文。默认同步匿名任务统计。采集端可向[指定 SSH 目标](ledger.zh.md#在另一台机器上查看项目名和会话标题)附送项目显示名和独立标题。完整路径和 Git 地址留在本机。
+
+Claude Code 优先采用手动标题，其次采用日志中已有且通过首问比对的 `ai-title`。Codex 读取 `session_index.jsonl` 和 `state_*.sqlite` 的线程标题，DSH 只采用 `provider` 来源标题，Kimi 读取 `state.json` 的工作目录和 `turn.prompt`/`turn.steer`，ZCode 读取会话表与 `real_user` 提问，Antigravity 读取会话摘要和 `USER_EXPLICIT` 输入。
+
+发送前会在来源机器核对 Codex、Antigravity 的首条提问和 ZCode 的标题来源。缺少依据、疑似复制首问、含路径或疑似凭据的标题会被省略。项目显示名优先采用仓库短名，其次采用目录末级名称。
+
 ## 测试和配置数据源
 
 1. 用管理员身份打开「数据源」。点「刷新」检查一项，或点「全部刷新」检查看板主机上所有已启用的数据源。页面显示最近的检测结果和时间，重启后仍可查看。其他设备显示上次上报状态，无法从这里检查。

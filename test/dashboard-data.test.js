@@ -13,7 +13,7 @@ const { openLedger, put, revision } = require("../lib/ledger-store.js");
 const { writePeerConfig } = require("../lib/ledger-peer.js");
 const { widgetLeaders } = require("../dashboard/public/mobile-usage.mjs");
 const { readSessions, readCache } = require("../dashboard/sessions.js");
-const { querySessions } = require("../lib/session-report.js");
+const { querySessions, sessionId } = require("../lib/session-report.js");
 
 const date = "2026-12-10";
 const lastSync = "2026-12-10T08:01:00.000Z";
@@ -111,6 +111,62 @@ function insertPeer(db, peer, report) {
 
 const daily = (source, totalTokens, extra) => ({
   date, source, totalTokens, costUSD: 0, unknownPriceRequests: 0, requests: 1, models: [], ...extra,
+});
+
+test("Orca subdivides existing Agent usage by visible device and date without duplicating it", t => {
+  fixture(t);
+  const { renderUsagePanel } = require("../dashboard/usage-panel.js");
+  const { desktopSessionFilters } = require("../dashboard/public/usage-view.mjs");
+  const native = "11111111-2222-7333-8444-555555555555";
+  const range = { from: "2026-12-09", to: date };
+  const local = createLedger((db, device) => {
+    insertFacts(db, [
+      { source: "codex", session: native, total: 15, day: 9 },
+      { source: "codex", session: native, total: 5, model: "beta" },
+      { source: "codex", session: "direct", total: 8 },
+      { source: "antigravity", session: native, total: 2 },
+    ]);
+    db.exec("CREATE TABLE orca_sessions (source TEXT, session_key TEXT)");
+    db.prepare("INSERT INTO orca_sessions VALUES ('codex', ?)").run(sessionId(device, "codex", native));
+  });
+  const db = openLedger(false);
+  const { report } = querySessions(db, { dateRange: range });
+  db.close();
+  assert.doesNotMatch(JSON.stringify(report), /11111111-2222|direct/);
+  const remote = "0cdf79d1-8758-4e06-8d49-431b9661f42c";
+  const incoming = [{ ...report, ledger_id: remote }];
+  const options = { ...range, panel: true, cacheCountsOnly: true, incoming };
+  const usage = readUsage(options);
+  for (const device of usage.sources) {
+    assert.equal(device.totalTokens, 30);
+    assert.equal(device.tools.find(tool => tool.id === "codex").orcaTokens, 20);
+    assert.equal(device.tools.find(tool => tool.id === "antigravity").orcaTokens, undefined);
+  }
+  const render = (data, device) => renderUsagePanel(data, { language: "zh-CN", device }).markup;
+  assert.match(render(usage), /Orca · Codex<\/span><span class="rank-value">40</);
+  assert.match(render(usage), /其他或未识别<\/span><span class="rank-value">20</);
+  assert.match(render(usage, remote), /Orca · Codex<\/span><span class="rank-value">20</);
+  assert.match(render(readUsage({ ...options, prefs: { [remote]: { hidden: true } } })),
+    /Orca · Codex<\/span><span class="rank-value">20</);
+  assert.match(render(readUsage({ ...options, from: date }), local), /Orca · Codex<\/span><span class="rank-value">5</);
+  assert.doesNotMatch(JSON.stringify(readUsage({ ...options, panel: false })), /orcaTokens|entryPoint/);
+  const filters = desktopSessionFilters({ ...range, activeDevice: remote }, { sessionEntry: "orca", sessionId: "codex" });
+  assert.deepEqual(filters, { ...range, device: remote, agent: "codex", entryPoint: "orca" });
+  const { sessions } = readSessions(new URLSearchParams(range), { incoming, cacheCountsOnly: true });
+  assert.deepEqual(sessions.filter(s => s.entryPoint).map(s => [s.agentId, s.totalTokens, s.requests]),
+    [["codex", 20, 2], ["codex", 20, 2]]);
+  assert.equal(sessions.length, 6);
+  assert.equal(render(readUsage(options)), render(usage));
+  const old = structuredClone(incoming);
+  for (const row of old[0].rows) for (const entry of row.sessionUsage) delete entry.entryPoint;
+  assert.doesNotMatch(render(readUsage({ ...options, incoming: old }), remote), /Orca/);
+  const mixed = structuredClone(incoming);
+  mixed[0].rows.find(row => row.source === "antigravity").sessionUsage[0].entryPoint = "orca";
+  const markup = render(readUsage({ ...options, incoming: mixed }), remote);
+  assert.match(markup, /Orca 合计<\/span><span class="rank-value">22</);
+  assert.match(markup, /Orca · Antigravity<\/span><span class="rank-value">2</);
+  assert.deepEqual(desktopSessionFilters(range, { sessionEntry: "orca", sessionId: "" }),
+    { ...range, entryPoint: "orca" });
 });
 
 test("sessions keep device, agent and model filters, strip private fields and handle old peers", (t) => {

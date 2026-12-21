@@ -19,5 +19,11 @@
  "prices::bytes_total_p75": 16215.0,
  "manage::ready_p75": 124.8,
  "manage::requests_p75": 5.0,
- "manage::bytes_total_p75": 17699.0
+ "manage::bytes_total_p75": 17699.0,
+ "tasks::ready_p75": 130.0,
+ "tasks::requests_p75": 6.0,
+ "tasks::bytes_total_p75": 26700.0,
+ "tools::ready_p75": 135.0,
+ "tools::requests_p75": 6.0,
+ "tools::bytes_total_p75": 25500.0
 }

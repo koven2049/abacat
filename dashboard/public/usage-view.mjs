@@ -2,6 +2,10 @@ export function desktopSessionFilters(panel, { sessionEntry, sessionId, sessionL
   const { from, to, activeDevice } = panel;
   const filters = { from, to };
   if (activeDevice) filters.device = activeDevice;
+  if (sessionEntry === "orca" || sessionEntry === "other") {
+    filters.entryPoint = sessionEntry;
+    if (sessionId) filters.agent = sessionId;
+  }
   if (sessionId && ["device", "agent", "model"].includes(sessionEntry)) {
     filters[sessionEntry] = sessionId;
     filters.label = sessionLabel;
@@ -11,17 +15,16 @@ export function desktopSessionFilters(panel, { sessionEntry, sessionId, sessionL
 
 export function createUsageView(deps) {
   const {
-    api, bindDialog, byId, generation, isAuthenticated, issue, language, node, notify, openEnrollment,
+    api, bindDialog, byId, dateFilter, generation, isAuthenticated, issue, language, node, notify, openEnrollment,
     initialCache, usageOrigin, setBusy, setFieldError, showMessage, startCollection, openSessions, t, updateOperationControls,
   } = deps;
   const view = byId("usage");
-  const minDate = "0001-01-01";
   const deviceStates = new Map();
   let deviceActions;
   let deviceActionsLoad;
   let panel;
+  let displayedDates;
   let panelLocale;
-  let selection = { preset: "7d" };
   let pending;
   let timer;
   let failures = 0;
@@ -33,7 +36,7 @@ export function createUsageView(deps) {
   cache?.connect(cacheContext, openCacheSessions);
 
   function usagePath(device, locale) {
-    const params = new URLSearchParams({ format: "panel", lang: locale, ...selection });
+    const params = new URLSearchParams({ format: "panel", lang: locale, ...dateFilter.value });
     if (device) params.set("device", device);
     return `/usage?${params}`;
   }
@@ -67,7 +70,7 @@ export function createUsageView(deps) {
       progress.setAttribute("role", "status");
       view.append(progress);
     }
-    if (progress) progress.hidden = !loading || Boolean(panel);
+    if (progress) progress.hidden = !loading || Boolean(panel && !byId("usage-data").hidden);
   }
 
   function restoreSessionControl(control) {
@@ -207,12 +210,12 @@ export function createUsageView(deps) {
     timer = setTimeout(() => loadUsage(), delay);
   }
 
-  async function loadUsage(next = selection, device = panel?.activeDevice) {
+  async function loadUsage(next = dateFilter.value, device = panel?.activeDevice) {
     clearTimeout(timer);
     pending?.abort();
     const request = new AbortController();
     pending = request;
-    selection = next;
+    dateFilter.value = next;
     const locale = language();
     setLoading(true);
     setError("");
@@ -221,6 +224,7 @@ export function createUsageView(deps) {
       if (request.signal.aborted || view.hidden) return false;
       compareStates(result.devices);
       install(result, locale);
+      displayedDates = next;
       failures = 0;
       return true;
     } catch (error) {
@@ -253,17 +257,9 @@ export function createUsageView(deps) {
 
   function stepUsage(direction) {
     if (!panel || pending) return;
-    const { from, to, today } = panel;
-    const days = rangeDays(from, to);
-    const start = direction < 0 && rangeDays(minDate, from) <= days
-      ? minDate : shiftDate(from, direction * days);
-    const end = shiftDate(start, days - 1);
-    const until = end > today ? today : end;
-    const since = until === end ? start : shiftDate(until, 1 - days);
-    const preset = until === today ? { 1: "today", 7: "7d", 30: "30d", 90: "90d" }[days]
-      : days === 1 && until === shiftDate(today, -1) ? "yesterday" : undefined;
+    const { preset, from, to } = adjacentPeriod(panel, direction);
     setDateForm(false);
-    loadUsage(preset ? { preset } : { from: since, to: until });
+    loadUsage(preset ? { preset } : { from, to });
   }
 
   async function deviceAction(control) {
@@ -280,7 +276,7 @@ export function createUsageView(deps) {
       if (version !== generation() || view.hidden) return;
       deviceActions ??= createDeviceActions({ api, bindDialog, byId, generation, issue, notify,
         setBusy, setFieldError, t, usageView: view,
-        updateDevice: (id, changes) => loadUsage(selection, changes.hidden && id === panel?.activeDevice ? "" : panel?.activeDevice),
+        updateDevice: (id, changes) => loadUsage(undefined, changes.hidden && id === panel?.activeDevice ? "" : panel?.activeDevice),
       });
       await deviceActions[action](source, control);
     } catch (error) {
@@ -327,7 +323,7 @@ export function createUsageView(deps) {
     }
   });
   view.addEventListener("change", (event) => {
-    if (event.target.id === "usage-device") loadUsage(selection, event.target.value);
+    if (event.target.id === "usage-device") loadUsage(undefined, event.target.value);
   });
   view.addEventListener("input", (event) => {
     if (event.target.closest("#custom-dates")) showMessage(byId("custom-date-error"), "");
@@ -411,12 +407,25 @@ export function createUsageView(deps) {
   });
 
   return {
-    open: () => loadUsage(),
+    open() {
+      // Don't offer drill-downs for the previous range while the new panel loads.
+      if (byId("usage-data") && displayedDates !== dateFilter.value) {
+        byId("usage-data").hidden = true;
+        view.querySelector(".date-stepper").hidden = true;
+        for (const button of view.querySelectorAll("[data-preset]")) {
+          button.setAttribute("aria-pressed", String(button.dataset.preset === dateFilter.value.preset));
+        }
+        byId("date-custom").toggleAttribute("data-selected", !dateFilter.value.preset);
+        byId("date-custom").disabled = true;
+      }
+      return loadUsage();
+    },
     refresh: () => loadUsage(),
-    sessionScope, restoreSessionOrigin,
+    restoreSessionOrigin,
     close: () => {
       pending?.abort();
       clearTimeout(timer);
+      if (byId("custom-dates")) setDateForm(false);
       byId("device-dialog")?.close();
     },
   };

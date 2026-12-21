@@ -99,8 +99,23 @@ function filterHistory(report, range) {
   const cleanTotal = (hour) => beforeCutoff(hour)
     ? { start: hour.start, totalTokens: 0, costUSD: 0, costPartial: false } : hour;
   const clean = (hour, index, empty) => beforeCutoff(report.hourly[index]) ? empty : hour;
+  let taskSessions;
+  if (Array.isArray(report.taskSessions)) {
+    const recent = report.taskSessions.flatMap((item) => {
+      const turns = Object.fromEntries(Object.entries(item.turns ?? {})
+        .filter(([date]) => date >= since && Date.parse(date + "T00:00:00") >= start));
+      const lastAt = item.lastAt > 0 ? item.lastAt : 0;
+      const firstAt = item.firstAt > 0 ? item.firstAt : 0;
+      if ((lastAt > 0 && lastAt < start) || (firstAt > 0 && lastAt === 0 && firstAt < start)) return [];
+      if (!lastAt && !Object.keys(turns).length) return [];
+      return [{ ...item, turns, firstAt: firstAt > 0 ? Math.max(firstAt, start) : 0 }];
+    });
+    const keys = new Set(recent.map((item) => item.key));
+    taskSessions = recent.map((item) => ({ ...item, parent: item.parent && keys.has(item.parent) ? item.parent : null }));
+  }
   return {
     ...report, rows,
+    ...(taskSessions ? { taskSessions } : {}),
     ...(report.hourly ? { hourly: report.hourly.map(cleanTotal) } : {}),
     ...(report.earlierHourly ? { earlierHourly: report.earlierHourly.map(cleanTotal) } : {}),
     ...(report.hourlyTools ? { hourlyTools: report.hourlyTools.map((hour, index) => clean(hour, index, [])) } : {}),

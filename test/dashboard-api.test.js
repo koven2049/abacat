@@ -409,7 +409,8 @@ test("one-time HTTPS device enrollment proves signing key possession and feeds t
   const upload = await request(api + "/ledgers/" + ledgerId + "/daily-snapshot", {
     method: "PUT", headers: { ...proxy, "X-Aiusage-Signature": signature.toString("base64url") }, body: snapshot,
   });
-  assert.deepEqual(upload.body, { updated: true });
+  assert.equal(upload.body.updated, true);
+  assert.match(upload.body.priceVersion, /^[0-9a-f]{64}$/);
   const devices = (await request(api + "/usage?date=" + day, { headers: admin })).body.sources;
   assert.equal(devices.find(({ id }) => id === ledgerId).name, "Development machine");
   assert.equal(devices.find(({ id }) => id === ledgerId).tools[0].requests, 1);

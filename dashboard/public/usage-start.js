@@ -14,11 +14,11 @@ function controlPosition(element) {
   return () => document.querySelectorAll(key)[index];
 }
 
-export async function startDashboard(requests, appearance, { prepare } = {}) {
+export async function startDashboard(requests, appearance, { prepare, dateFilter }) {
   initialRequests = requests;
   const guest = settings.dataset.initialSession === "guest";
-  const interactiveRoute = (hash) => (guest ? ["#prices", "#sessions", "#mobile"]
-    : ["#prices", "#sources", "#settings", "#sessions", "#mobile"]).includes(hash);
+  const interactiveRoute = (hash) => (guest ? ["#prices", "#sessions", "#tasks", "#mobile"]
+    : ["#prices", "#sources", "#settings", "#sessions", "#tools", "#tasks", "#mobile"]).includes(hash);
   const view = byId("usage");
   const listeners = new AbortController();
   const { signal } = listeners;
@@ -32,13 +32,14 @@ export async function startDashboard(requests, appearance, { prepare } = {}) {
   function sessionScope(filters = {}) {
     if (!panel) return;
     const { from, to, today, timezone, devices, activeDevice } = panel;
-    return { scope: { today, timezone, devices }, filters: { from, to, device: activeDevice, ...filters }, preset: "7d" };
+    return { scope: { today, timezone, devices }, filters: { from, to, device: activeDevice, ...filters },
+      preset: view.querySelector("[data-preset][aria-pressed=true]")?.dataset.preset };
   }
 
   function activate({ fresh = false } = {}) {
     activation ??= (async () => {
       const hash = location.hash;
-      const filters = hash === "#sessions" ? (drillDown?.sessionIntent ?? sessionScope())?.filters : undefined;
+      const filters = hash === "#sessions" ? drillDown?.sessionIntent?.filters : undefined;
       const early = interactiveRoute(hash) ? prepare?.(hash, locale, filters) : undefined;
       const file = hash === "#prices" ? "prices-entry.js"
         : hash === "#sources" ? "sources-entry.js"
@@ -53,7 +54,7 @@ export async function startDashboard(requests, appearance, { prepare } = {}) {
       listeners.abort();
       pending?.abort();
       await startInteractive(buffered, { language: locale, theme }, {
-        prepare, initialCache: cache, usageScope: sessionScope(),
+        prepare, dateFilter, initialCache: cache, fromUsage: Boolean(panel),
         ...(location.hash === "#sessions" ? drillDown : undefined),
       });
       for (const [id, model] of open) {
@@ -81,6 +82,12 @@ export async function startDashboard(requests, appearance, { prepare } = {}) {
     if (chart && type === "keydown" && !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
     if (!chart && !["click", "change"].includes(type)) return;
     if (type === "click" && target.matches("select")) return;
+    if (type === "click" && target.dataset.preset) {
+      // Navigation can happen before the interactive bundle has finished loading.
+      dateFilter.value = { preset: target.dataset.preset };
+      activate({ fresh: true });
+      return;
+    }
     const resolveControl = controlPosition(target);
     if (!resolveControl) return;
     const value = target.value;
@@ -147,7 +154,7 @@ export async function startDashboard(requests, appearance, { prepare } = {}) {
     clearTimeout(refresh);
     pending?.abort();
     const request = pending = new AbortController();
-    path = "/usage?format=panel&lang=" + language + "&preset=7d";
+    path = "/usage?format=panel&lang=" + language + "&" + new URLSearchParams(dateFilter.value);
     try {
       const result = await api(path, { signal: request.signal });
       if (request.signal.aborted) return;

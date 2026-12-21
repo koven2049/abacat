@@ -120,6 +120,9 @@ test("sign-in localizes the brand but keeps the tab title, preferences and expir
   };
   vm.runInNewContext(bundle, {
     document, URL, navigator: { language: "en" }, window: {}, matchMedia: () => ({ addEventListener() {} }),
+    getComputedStyle: element => ({
+      getPropertyValue: key => key === "--canvas" && element.dataset.theme === "dark" ? " #123456" : "",
+    }),
     localStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) },
     sessionStorage: { getItem: key => session.get(key), removeItem: key => session.delete(key) },
   });
@@ -127,6 +130,7 @@ test("sign-in localizes the brand but keeps the tab title, preferences and expir
   assert.equal(byId("app-title").content, "账房猫");
   assert.equal(manifest.href, assets + "manifest.zh.webmanifest");
   assert.equal(document.documentElement.dataset.theme, "dark");
+  assert.equal(byId("theme-color").content, "#123456");
   assert.equal(byId("login-error").textContent, "登录已过期，请重新登录。");
   assert.equal(session.size, 0);
   for (const [value, name, heading] of [["en", "Abacat", "Sign in"], ["zh-CN", "账房猫", "登录"]]) {

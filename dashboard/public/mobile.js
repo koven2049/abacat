@@ -3,7 +3,9 @@ const mobileReportPath = "/usage?format=mobile&hourly=1&cache=counts";
 function mobileState() {
   return {
     device: "", page: "overview", section: "tokens", group: "model",
-    selected: null, tailExpanded: false, sessionFilter: null,
+    selected: null, tailExpanded: false, sessionFilter: null, sessionPeriod: null,
+    tools: document.documentElement.dataset.initialSession === "active"
+      ? { preset: "30d", device: "", agent: "", tab: "mcpServers" } : null,
     rank: preference("rank", ["agent", "model"], "agent"),
     period: preference("trend", ["today", "24h", "7d", "30d"], "today"),
     metric: "totalTokens", displayMetric: "totalTokens", ambient: false,
@@ -34,8 +36,7 @@ function createMobileDashboard({ main, path, state, api, t, language, notify, is
     if (closed) return;
     state.outdated = !!state.report && view.dayChanged();
     view.render(resetScroll);
-    if (!preview) byId("theme-color").content = state.ambient ? "#0b1b17"
-      : settings.dataset.theme === "dark" ? "#172824" : "#ffffff";
+    if (!preview) byId("theme-color").content = getComputedStyle(screen).getPropertyValue("--surface").trim();
   }
 
   function closeSheet() {
@@ -141,8 +142,8 @@ function createMobileDashboard({ main, path, state, api, t, language, notify, is
   }
 
   function openSessions(filters) {
-    state.page = "details";
-    state.section = "sessions";
+    state.page = "sessions";
+    state.sessionPeriod = state.period;
     state.sessionFilter = filters;
     state.selected = null;
     return render(true);
@@ -154,15 +155,22 @@ function createMobileDashboard({ main, path, state, api, t, language, notify, is
         return view.openSheet(key, value);
       case "close-sheet": return closeSheet();
       case "refresh": return refresh(true);
+      case "tool-refresh":
+        return view.refreshTools()?.then(updated => {
+          if (updated && !closed) notify(t("工具与技能已刷新", "Tools and skills updated"));
+        });
       case "reopen": return preview ? refresh(true) : location.reload();
       case "ambient": return ambient(true);
       case "exit": return ambient(false);
       case "retry-wake": return wake(true);
-      case "overview": case "details":
-        if (state.page === key) return;
+      case "overview": case "details": case "session-list": case "tools": {
+        const page = key === "session-list" ? "sessions" : key;
+        if (state.page === page || (page === "tools" && !state.tools)) return;
         closeSheet();
-        state.page = key;
+        if (page === "sessions") state.sessionFilter = null;
+        state.page = page;
         return render(true);
+      }
       case "ranks": case "model":
         closeSheet();
         state.page = "details";
@@ -180,10 +188,18 @@ function createMobileDashboard({ main, path, state, api, t, language, notify, is
         break;
       case "period":
         closeSheet();
+        if (state.page === "sessions" && !state.ambient) {
+          state.sessionPeriod = value;
+          return render(true);
+        }
         state.period = value;
         if (!preview) savePreference("trend", value);
         state.selected = null;
         state.tailExpanded = false;
+        return render(true);
+      case "tool-period":
+        if (state.page !== "tools" || state.tools.preset === value) return;
+        state.tools.preset = value;
         return render(true);
       case "detail-section":
         if (state.page === "details" && state.section === value) return;

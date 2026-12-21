@@ -2,7 +2,8 @@
 
 const assert = require("node:assert/strict");
 const { spawnSync } = require("node:child_process");
-const { randomUUID } = require("node:crypto");
+const { randomBytes, randomUUID } = require("node:crypto");
+const { once } = require("node:events");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -10,7 +11,11 @@ const test = require("node:test");
 const { put, openLedger, revision } = require("../lib/ledger-store.js");
 const { listPeerReports, queryPeerReport, writePeerConfig } = require("../lib/ledger-peer.js");
 const { query } = require("../lib/ledger-query.js");
+const { sessionId, recentTaskCoverage } = require("../lib/session-report.js");
 const { snapshotPayload, validateSnapshot } = require("../lib/snapshot.js");
+const { setPassword } = require("../dashboard/auth.js");
+const { createServer } = require("../dashboard/server.js");
+const { adminReport, publicSummary } = require("../dashboard/tasks.js");
 
 const syncAt = "2024-08-01T12:00:00.000Z";
 const directory = path.resolve(__dirname, "..");
@@ -411,7 +416,10 @@ test("SSH validates ledger ownership and publishes multipart rows only when comp
   assert.match(status.stdout, /workstation\.local \(sender\)/);
   assert.match(status.stdout, /abacat --peer sender/);
   assert.equal(Object.hasOwn(read(), "_snapshot"), false);
-  assert.deepEqual(receive("sender", 3, first), { ...partial, complete: true });
+  const finalReceipt = receive("sender", 3, first);
+  assert.match(finalReceipt.priceVersion, /^[0-9a-f]{64}$/);
+  delete finalReceipt.priceVersion;
+  assert.deepEqual(finalReceipt, { ...partial, complete: true });
 
   const hourly = Array.from({ length: 24 }, (_, index) => ({
     start: new Date(Date.parse(syncAt) + (index - 23) * 3_600_000).toISOString(),
@@ -493,6 +501,289 @@ test("SSH validates ledger ownership and publishes multipart rows only when comp
     assert.equal(receive("sender", 2, revised).updated, true);
     assert.deepEqual(stored().rows, [safeRow, newerRow]);
   } finally { check.close(); }
+});
+
+function taskPeerFixture(t) {
+  const { home, file } = fixture(t);
+  for (const key of ["HOME", "USERPROFILE"]) {
+    const previous = process.env[key];
+    process.env[key] = home;
+    t.after(() => {
+      if (previous === undefined) delete process.env[key];
+      else process.env[key] = previous;
+    });
+  }
+  writePeerConfig({ id: "receiver", receiveFrom: ["sender"] });
+  const runCli = (args, input) => spawnSync(process.execPath,
+    ["--disable-warning=ExperimentalWarning", "bin/abacat.js", ...args],
+    { cwd: directory, input, encoding: "utf8", timeout: 5000 });
+  const ledgerId = randomUUID();
+  const date = "2024-08-01";
+  const at = Date.parse(syncAt);
+  const entryKey = "a".repeat(32);
+  const key = sessionId(ledgerId, "codex", entryKey);
+  const project = "b".repeat(16);
+  const projectName = "Synthetic private project name";
+  const title = "Synthetic private session title";
+  const names = { projects: { [project]: projectName }, titles: { [key]: title } };
+  const amounts = { totalTokens: 12, costUSD: 0.125, costPartial: false };
+  const taskSessions = [{ key, source: "codex", project, projectKind: "git", category: 0, parent: null,
+    firstAt: at, lastAt: at, turnsKnown: true, turns: { [date]: 2 } }];
+  const sessionUsage = [{ key: entryKey, model: "fixture", lastActive: at, outputTokens: 0, requests: 1,
+    cache: { input: 12, read: 0, write: 0, savedUSD: null, partial: false }, ...amounts }];
+  const report = { ledger_id: ledgerId, tenant_id: randomUUID(), revision: 2, lastSync: syncAt,
+    granularity: "daily", since: null, window: null, taskSessions,
+    rows: [{ date, source: "codex", requests: 1, models: ["fixture"], sessionUsage, ...amounts }] };
+  const params = new URLSearchParams({ from: date, to: date });
+  const options = { now: Date.parse("2024-08-02T12:00:00Z"), dataDir: home };
+  const receive = (payload = {}) => runCli(["ledger", "receive-peer", "sender"],
+    JSON.stringify({ version: 2, report, ...payload }));
+  function push(payload) {
+    const result = receive(payload);
+    assert.equal(result.status, 0, result.stderr || result.error?.message);
+    assertPrivateNamesAbsent(result.stdout + result.stderr);
+    return JSON.parse(result.stdout);
+  }
+  function assertPrivateNamesAbsent(value) {
+    for (const name of [projectName, title]) {
+      assert.equal(Buffer.from(value).includes(name), false, "private task name leaked");
+    }
+  }
+  return { file, runCli, receive, push, report, params, options, key, project, projectName, title, names,
+    assertPrivateNamesAbsent };
+}
+
+test("recent task coverage separates missing tasks from ungrouped usage without leaking names", t => {
+  const f = taskPeerFixture(t);
+  const { sessionUsage, ...daily } = f.report.rows[0];
+  const row = { ...daily, sessionUsage: [sessionUsage[0], { ...sessionUsage[0], key: "c".repeat(32) }],
+    totalTokens: 24, requests: 2 };
+  f.push({ report: { ...f.report, rows: [row, { ...daily, date: "2024-07-31" }] }, taskNames: f.names });
+  const db = openLedger();
+  try {
+    const now = new Date(2024, 7, 2, 12).getTime();
+    const coverage = recentTaskCoverage(db, now);
+    f.assertPrivateNamesAbsent(JSON.stringify(coverage));
+    assert.deepEqual(coverage.gaps, [{ peer: "sender", source: "codex", missingSessions: 1,
+      missingTokens: 12, ungroupedTokens: 12 }]);
+    assert.deepEqual(recentTaskCoverage(db, now + 3 * 86400000).gaps, []);
+  } finally { db.close(); }
+});
+
+test("SSH retains anonymous tasks on partial re-indexing and withdrawal of names", t => {
+  const f = taskPeerFixture(t);
+  f.push({ taskNames: f.names });
+  const newer = { ...f.report, revision: 3, taskSessions: [] };
+  f.push({ report: newer, taskNames: null });
+  const read = () => adminReport(f.params, f.options);
+  assert.equal(read().summary.sessionCount, 1);
+  assert.equal(read().sessions[0].title, null);
+  assert.equal(read().sessions[0].rounds, 2);
+  assert.equal(read().summary.tokens, 12);
+  const changed = { ...f.report.taskSessions[0], category: 1, turns: { "2024-08-01": 3 } };
+  f.push({ report: { ...newer, revision: 4, taskSessions: [changed] } });
+  assert.equal(read().sessions[0].rounds, 3);
+  assert.equal(read().sessions[0].category, 1);
+  f.push({ report: { ...newer, revision: 5, rows: [] } });
+  const db = openLedger();
+  try {
+    const stored = JSON.parse(db.prepare("SELECT report FROM peer_reports").get().report);
+    assert.deepEqual(stored.taskSessions, []);
+  } finally { db.close(); }
+});
+
+test("SSH tool stats stay private and follow the visible device, snapshot revision and independent revocation", t => {
+  const f = taskPeerFixture(t);
+  const { toolsReport } = require("../dashboard/tools.js");
+  const { validateReceivedSnapshot } = require("../lib/snapshot.js");
+  const report = f.report;
+  const key = report.rows[0].sessionUsage[0].key;
+  const at = Date.parse(report.lastSync);
+  const day = report.rows[0].date;
+  const tools = [1, day,
+    [["codex", key, at, at, 12, 12, 1, 0, 0, 0, 0, 0, 0, null]],
+    [["codex", key, day, 1, "synthetic/private_read", 3, 1, 0, 0, 0, 0, 600, 0, 0, 1, 12, 0, 0, 0,
+      [[200, 3]], [200, 200, 200]]],
+    [["codex", key, day, 0, "private_skill", 1]]];
+  const selected = new URLSearchParams(f.params);
+  selected.set("device", report.ledger_id);
+  const read = () => toolsReport(selected, f.options);
+  const sent = f.push({ toolStats: tools, taskNames: f.names });
+  assert.equal(sent.toolStats, true);
+  const first = read();
+  assert.equal(first.coverage.analyzedSessions, 1);
+  assert.equal(first.coverage.localToolSessions, 0);
+  assert.equal(first.coverage.remoteSessionsWithoutToolLogs, 0);
+  assert.equal(first.summary.totalToolCalls, 3);
+  assert.equal(first.rankings.skills[0].explicitCalls, 1);
+  assert.equal(first.rankings.mcpServers[0].calls, 3);
+  const hidden = toolsReport(f.params, { ...f.options, prefs: { [report.ledger_id]: { hidden: true } } });
+  assert.equal(hidden.summary.totalToolCalls, 0);
+  const db = openLedger();
+  try {
+    for (const value of [sent, queryPeerReport(db, { peer: "sender" }), listPeerReports(db),
+      db.prepare("SELECT report FROM peer_reports").get(), db.prepare("SELECT stats FROM peer_tools").get(),
+      publicSummary(f.params, f.options), hidden]) {
+      assert.doesNotMatch(JSON.stringify(value), /private_read|private_skill|toolStats":\[/);
+    }
+  } finally { db.close(); }
+  assert.throws(() => validateReceivedSnapshot({ ...report, toolStats: tools }, { version: 2 }), /private/);
+  for (const bad of [{ version: 1, toolStats: tools }, { report: { ...report, toolStats: tools } },
+    { toolStats: [...tools, "private_read"] }]) {
+    const result = f.receive(bad);
+    assert.equal(result.status, 1);
+    assert.doesNotMatch(result.stderr, /private_read/);
+  }
+  f.push({ taskNames: null });
+  assert.equal(read().summary.totalToolCalls, 3);
+  assert.equal(f.push({ report: { ...report, revision: 1 }, toolStats: null }).toolStats, undefined);
+  assert.equal(read().summary.totalToolCalls, 3);
+  f.push({ taskNames: f.names });
+  assert.equal(f.push({ toolStats: null }).toolStats, false);
+  assert.equal(adminReport(f.params, f.options).sessions[0].title, f.title);
+  assert.equal(read().summary.totalToolCalls, 0);
+  assert.equal(read().coverage.remoteSessionsWithoutToolLogs, 1);
+  assert.equal(f.push({ toolStats: tools }).toolStats, true);
+  f.push({ report: { ...report, revision: 3 } });
+  assert.equal(read().summary.totalToolCalls, 0);
+});
+
+test("SSH private task names stay in the administrator report and encrypted storage", async (t) => {
+  const f = taskPeerFixture(t);
+  assert.equal(f.push().updated, true);
+  const baseline = publicSummary(f.params, f.options);
+  assert.equal(baseline.sessionCount, 1);
+  assert.equal(baseline.projectCount, 1);
+  assert.equal(adminReport(f.params, f.options).sessions[0].title, null);
+
+  f.push({ taskNames: f.names });
+  assert.deepEqual(publicSummary(f.params, f.options), baseline);
+
+  const db = openLedger();
+  try {
+    const stored = db.prepare("SELECT report FROM peer_reports WHERE peer=?").get("sender").report;
+    const report = queryPeerReport(db, { peer: "sender" });
+    for (const candidate of [JSON.parse(stored), report]) {
+      assert.deepEqual(candidate.taskSessions, f.report.taskSessions);
+      assert.equal(Object.hasOwn(candidate, "taskNames"), false);
+      f.assertPrivateNamesAbsent(JSON.stringify(candidate));
+    }
+    const encrypted = db.prepare("SELECT names FROM peer_task_names WHERE peer=?").get("sender").names;
+    assert.match(encrypted, /^enc:v1:/);
+    f.assertPrivateNamesAbsent(encrypted);
+    for (const file of [f.file, `${f.file}-wal`]) {
+      if (fs.existsSync(file)) f.assertPrivateNamesAbsent(fs.readFileSync(file));
+    }
+  } finally { db.close(); }
+
+  const cli = f.runCli(["--peer", "sender", "--since", "all", "--json"]);
+  assert.equal(cli.status, 0, cli.stderr || cli.error?.message);
+  assert.equal(JSON.parse(cli.stdout).rows[0].totalTokens, 12);
+  f.assertPrivateNamesAbsent(cli.stdout);
+
+  await setPassword(f.options.dataDir, randomBytes(24).toString("base64url"));
+  const server = createServer({ dataDir: f.options.dataDir, allowAnonymous: true });
+  await once(server.listen(0, "127.0.0.1"), "listening");
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const api = `${origin}/api/v1`;
+  try {
+    const summary = await fetch(`${api}/tasks/summary?${f.params}`);
+    assert.equal(summary.status, 200);
+    const summaryText = await summary.text();
+    assert.equal(JSON.parse(summaryText).sessionCount, 1);
+    f.assertPrivateNamesAbsent(summaryText);
+
+    const login = await fetch(`${api}/login/anonymous`, {
+      method: "POST", headers: { "Content-Type": "application/json", Origin: origin }, body: "{}",
+    });
+    assert.equal(login.status, 200);
+    const headers = { Cookie: login.headers.get("set-cookie").split(";")[0] };
+    for (const [endpoint, status] of [["usage/sessions", 200], ["tasks", 403]]) {
+      const response = await fetch(`${api}/${endpoint}?${f.params}`, { headers });
+      assert.equal(response.status, status);
+      const body = await response.text();
+      if (endpoint === "usage/sessions") assert.equal(JSON.parse(body).sessions[0].id, f.key);
+      f.assertPrivateNamesAbsent(body);
+    }
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+
+  const admin = adminReport(f.params, f.options);
+  assert.deepEqual(admin.sessions.map(({ id, projectName, title, rounds }) => ({ id, projectName, title, rounds })), [
+    { id: f.key, projectName: f.projectName, title: f.title, rounds: 2 },
+  ]);
+  assert.equal(admin.projects[0].name, f.projectName);
+});
+
+test("SSH names use a private local key, fresh nonces and authenticated ciphertext", (t) => {
+  const f = taskPeerFixture(t);
+  f.push({ taskNames: f.names });
+  const keyFile = path.join(path.dirname(f.file), "peer-task-names", "push-secret.key");
+  if (process.platform !== "win32") {
+    assert.equal(fs.statSync(path.dirname(keyFile)).mode & 0o777, 0o700);
+    assert.equal(fs.statSync(keyFile).mode & 0o777, 0o600);
+  }
+  const db = openLedger(true);
+  t.after(() => db.close());
+  const read = () => db.prepare("SELECT names FROM peer_task_names WHERE peer='sender'").get().names;
+  const original = read();
+  f.push({ taskNames: f.names });
+  assert.notEqual(read(), original);
+  assert.equal(adminReport(f.params, f.options).sessions[0].title, f.title);
+  const fields = read().split(":");
+  fields[3] = (fields[3][0] === "A" ? "B" : "A") + fields[3].slice(1);
+  db.prepare("UPDATE peer_task_names SET names=?").run(fields.join(":"));
+  assert.equal(adminReport(f.params, f.options).sessions[0].title, null);
+  db.prepare("UPDATE peer_task_names SET names=?").run(original);
+  fs.unlinkSync(keyFile);
+  assert.equal(adminReport(f.params, f.options).sessions[0].title, null);
+  assert.equal(fs.existsSync(keyFile), false, "a read never recreates a lost key");
+  assert.equal(publicSummary(f.params, f.options).sessionCount, 1);
+});
+
+test("SSH task names can be withdrawn and reject stale or malformed replacements", (t) => {
+  const f = taskPeerFixture(t);
+  const readTitle = () => adminReport(f.params, f.options).sessions[0].title;
+  f.push({ taskNames: f.names });
+  assert.equal(readTitle(), f.title);
+  const stale = { ...f.report, revision: f.report.revision - 1 };
+  for (const taskNames of [null, { ...f.names, titles: { [f.key]: "Older synthetic title" } }]) {
+    assert.equal(f.push({ report: stale, taskNames }).updated, false);
+    assert.equal(readTitle(), f.title);
+  }
+
+  const newer = { ...f.report, revision: f.report.revision + 1 };
+  const [session] = newer.taskSessions;
+  for (const payload of [
+    { version: 1, taskNames: f.names },
+    { taskNames: [] },
+    { taskNames: { ...f.names, extra: {} } },
+    { taskNames: { ...f.names, projects: { ["c".repeat(16)]: f.projectName } } },
+    { taskNames: { ...f.names, titles: { ["c".repeat(32)]: f.title } } },
+    { taskNames: { ...f.names, titles: { [f.key]: `${f.title}\ninvalid` } } },
+    { report: { ...newer, taskNames: f.names } },
+    { report: { ...newer, taskSessions: [{ ...session, title: f.title }] } },
+  ]) {
+    const result = f.receive({ report: newer, ...payload });
+    assert.equal(result.status, 1, `malformed snapshot was accepted: ${JSON.stringify(payload)}`);
+    f.assertPrivateNamesAbsent(result.stderr);
+    assert.equal(readTitle(), f.title);
+    const db = openLedger();
+    try { assert.equal(queryPeerReport(db, { peer: "sender" }).revision, f.report.revision); }
+    finally { db.close(); }
+  }
+
+  f.push({ taskNames: null });
+  assert.equal(readTitle(), null);
+  assert.equal(adminReport(f.params, f.options).projects[0].name, `项目 ${f.project.slice(0, 6)}`);
+  f.push({ taskNames: f.names });
+  assert.equal(readTitle(), f.title);
+  assert.equal(f.push({ report: newer }).updated, true);
+  assert.equal(readTitle(), null);
+  const db = openLedger();
+  try { assert.equal(db.prepare("SELECT names FROM peer_task_names WHERE peer=?").get("sender"), undefined); }
+  finally { db.close(); }
 });
 
 test("HTTPS sender advances the full checkpoint only after every oversized part is acknowledged", {

@@ -1,7 +1,7 @@
 export function startDashboard(requests, appearance, startup = {}) {
   initialRequests = requests;
   const guest = settings.dataset.initialSession === "guest";
-  const allowedIds = guest ? ["usage", "sessions", "prices", "mobile"] : ["usage", "sessions", "prices", "sources", "settings", "mobile"];
+  const allowedIds = guest ? ["usage", "sessions", "tasks", "prices", "mobile"] : ["usage", "sessions", "tools", "tasks", "prices", "sources", "settings", "mobile"];
   const views = allowedIds.map(byId).filter(Boolean);
   const pages = new Map();
   const stylesheets = new Map();
@@ -11,6 +11,8 @@ export function startDashboard(requests, appearance, startup = {}) {
     prices: { file: "prices-view.js", factoryName: "createPricesView",
       bundled: typeof createPricesView === "undefined" ? undefined : createPricesView },
     sessions: { file: "desktop-sessions.mjs", factoryName: "createDesktopSessions", styles: ["usage"] },
+    tasks: { file: "desktop-tasks.mjs", factoryName: "createDesktopTasks", styles: ["tasks"] },
+    tools: { file: "desktop-tools.mjs", factoryName: "createDesktopTools", styles: ["tools"] },
     mobile: { file: "mobile.js", factoryName: "createMobilePreview", styles: ["usage", "mobile-preview"] },
   };
   let sessionIntent = startup.sessionIntent;
@@ -79,8 +81,7 @@ export function startDashboard(requests, appearance, startup = {}) {
     if (id !== "sessions") sessionIntent = undefined;
     // On first entry, overlap the data request with the page module and styles.
     if (version > 1 && !translate && !pages.has(id) && pageTypes[id]) {
-      const source = id === "sessions" && (sessionIntent ?? pages.get("usage")?.sessionScope() ?? startup.usageScope);
-      initialRequests = startup.prepare?.("#" + id, locale, source?.filters);
+      initialRequests = startup.prepare?.("#" + id, locale, sessionIntent?.filters);
     }
     for (const section of views) {
       section.hidden = section !== view;
@@ -117,14 +118,14 @@ export function startDashboard(requests, appearance, startup = {}) {
       } else if (id === "sessions") {
         const intent = sessionIntent;
         sessionIntent = undefined;
-        await page.open(intent, pages.get("usage")?.sessionScope() ?? startup.usageScope);
+        await page.open(intent);
       } else {
         await page.open();
       }
       if (version !== routeVersion || !authenticated) return;
       actions?.updateControls();
       const focusReady = document.activeElement === document.body || document.activeElement === originalHeading;
-      if (focusTitle && focusReady && (id !== "usage" || !page.restoreSessionOrigin())) {
+      if (focusTitle && focusReady && !page.restoreSessionOrigin?.()) {
         heading()?.focus({ preventScroll: true });
       }
     } catch (error) {
@@ -200,7 +201,7 @@ export function startDashboard(requests, appearance, startup = {}) {
 
   const deps = {
     byId, api, issue, appendCopy, button, node, notify, setBusy, setFieldError, setCallout, showMessage, t,
-    bindDialog, mountMarkup, registerTranslations, showCommand,
+    bindDialog, mountMarkup, registerTranslations, showCommand, dateFilter: startup.dateFilter,
     formatRate: (value) => (rateFormat ??= new Intl.NumberFormat(locale, { maximumFractionDigits: 12 })).format(value),
     language: () => locale,
     generation: () => authGeneration,
@@ -219,7 +220,7 @@ export function startDashboard(requests, appearance, startup = {}) {
   let ready;
   initAppearance(() => {
     rateFormat = undefined;
-    const movedFromUsage = !ready && startup.usageScope && !["", "#usage"].includes(location.hash);
+    const movedFromUsage = !ready && startup.fromUsage && !["", "#usage"].includes(location.hash);
     ready = route(movedFromUsage, Boolean(ready));
   }, undefined, appearance);
   return ready;

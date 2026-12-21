@@ -57,6 +57,10 @@ Abacat read tokens scoped to this dashboard.
 These endpoints require an administrator session. Writes must be same-origin.
 The external read-only API does not expose the ledger’s list of unpriced models.
 
+- `GET /api/v1/tools` returns the administrator-only tools, MCP and Skill report for `preset` (`today`, `yesterday`, `7d`, `30d`, `90d`, default `30d` when dates are omitted) or paired `from`/`to` (up to 90 inclusive days), plus optional `device`, `agent`, `project`, and `diagnose=1`. The desktop dashboard sends the shared date range, initially `7d`. Desktop reports include the latest sync within the selected devices in `range.lastSync` (ISO string or `null`). The response includes `range`, `diagnosed`, `filters`, `coverage`, `summary`, `rankings` and `impacts`; `recommendations` is computed on demand when `diagnose=1`. Coverage separates analyzed ledger sessions from missing local logs and unavailable remote details. Recommendation `sessionKeys` include only navigable sessions in scope. Skill `assocRequests` and `assocTokens` are `null` when attribution is unavailable.
+- Administrators can request `GET /api/v1/tools?format=mobile` with the same date, device and agent filters. The response contains only `range`, `filters` (devices and agents), `coverage`, `summary` and `rankings`. Ranking rows and nested MCP tools omit `sessionKeys` and `agents`. Mobile requests skip diagnostics and impact comparisons and reject `diagnose=1` or `project` with HTTP 400.
+- `PUT /api/v1/tools/actions` accepts `{"key":"<actionKey>","ruleId":"<ruleId>","status":"optimized|dismissed|snoozed|active"}`. When marking a recommendation, return its `deviceId`, `projectKey`, `agent`, `category`, `targetName`, `targetKind` and `cohort` unchanged. Impact comparisons use matching samples over the 30 days before and after each marker independently of the selected dates. Insufficient evidence keeps the verdict at `collecting`.
+
 - `GET /api/v1/prices?review=all` includes missing local ledger models in the
   searchable, paginated price list. Use `review=pending` for unpriced entries
   only. The `review` object reports `detected` and `pending` counts before filtering.
@@ -172,16 +176,19 @@ reads by all reads in scope. Hit rate divides them by that group's input tokens.
 External tokens and widgets cannot access this endpoint.
 
 Signed-in clients can append `cache=counts` to cache analysis, session analysis (including
-`preset=7d`), and `format=mobile` usage requests. Each `cache` then contains only `input`,
+presets and `scope=1`), and `format=mobile` usage requests. Each `cache` then contains only `input`,
 `read`, and `write`. Costs, hit-rate counters, and top-level coverage flags are unchanged.
 Omit the parameter to get the full cache data.
 
 ## Session analysis
 
 Signed-in administrators can request `GET /api/v1/usage/sessions?from=YYYY-MM-DD&to=YYYY-MM-DD`.
-For the initial view, `GET /api/v1/usage/sessions?preset=7d` returns the last seven days
-and a `scope` containing `from`, `to`, `today`, `timezone` and visible `devices`.
-Use explicit dates instead of the preset when filtering sessions.
+To open the session list, send `preset` (`today`, `yesterday`, `7d`, `30d`, `90d`) or add
+`scope=1` to paired `from` and `to` dates. Both accept an optional `device` and return
+a `scope` containing `from`, `to`, `today`, `timezone` and visible `devices`.
+For other filters and session details, use explicit dates without `scope`.
+Session list items and details may include `entryPoint: "orca"`. An absent field means
+the entry point is unknown. Desktop filtering uses this field locally.
 Both days count toward the 90-day limit. Optional filters are `device`, `agent` and `model`.
 Use `rolling=1` for the 24 hours ending with the current hour. The response includes
 `sessions` and `partial`, excluding hidden devices. Rows contain an opaque `id`, device,
@@ -197,14 +204,33 @@ difference between regular input prices and cache rates for the same tokens. Wri
 can make it negative. Only verifiable estimates contribute. Missing prices set `partial`
 and a fully unknown amount is `null`. An absent `cache` object differs from a reported zero.
 
+## Task analysis
+
+`GET /api/v1/tasks/summary` is available without signing in and returns only a whitelisted aggregate: project count, main session count, session counts and tokens by category, and `tokenKnown`. Accepts `preset` (`today`, `yesterday`, `7d`, `30d`, `90d`) or paired `from` and `to` dates (inclusive, up to 90 days), plus optional `device` and `agent`. The response contains no project names, rankings, session titles, rounds, row-level records, session identifiers, device identifiers or agent breakdown.
+
+Administrators can read `GET /api/v1/tasks` with the same parameters. Only this administrator response includes a top-level `lastSync` with the same meaning as `range.lastSync` in the tools report. It returns `summary` (projects, main sessions, known rounds, `roundsPartial`, tokens, `tokenKnown`), `categories`, `projects` (`id`, `name`, `kind`, `detail`, sessions, rounds, tokens), `sessions` (main-session `id`, title, project, device, agent, category, rounds, tokens, last activity and `rawCount`), `devices` and `agents`. Ledger sessions without transcript metadata count toward the missing-log category and project but not the session count, and are omitted from `sessions`. Qoder reports `tokenKnown: false`. `PATCH /api/v1/tasks/session` accepts `{"id":"<32-char session ID>","category":0..6}` to persist a manual category, or `category: null` to clear it. `PATCH /api/v1/tasks/project` accepts `{"id":"<16-char project ID>","name":"...","mergeInto":"<project ID>"}` to rename or merge a project. These endpoints require an administrator session and same-origin writes; guests, external tokens and widgets cannot read them.
+
 ## Peer snapshots
 
 Daily rows may include `cache`, `sessionUsage`, and `sessionMetrics`. Session summaries group measurements
 by opaque session identifier, model and quarter hour, with the last activity time.
+An optional `entryPoint` accepts only `"orca"` and adds no usage. Update receivers
+before senders so they recognize this field.
 Each daily `sessionMetrics` entry carries one matching session's available timing,
-phase durations, and latest context counters. Transcripts, titles,
+phase durations, and latest context counters. Transcripts,
 raw session IDs, paths and tool arguments stay local. Optional `hourlyCache` entries align
-with the latest 24 hours. Older senders and size-limited snapshots can omit these fields.
+with the latest 24 hours. An optional top-level `taskSessions` carries desensitized task metadata:
+anonymized session `key`, source, project hash and kind, task category, parent session, first and
+last times, `turnsKnown`, and per-local-date turn counts in `turns`. It contains no titles,
+project names, paths or conversation text. Older senders and size-limited snapshots can omit
+these fields. Matching sessions are counted as missing logs.
+
+When the sender enables `pushTo.taskNames` for an SSH destination, the envelope carries
+`taskNames` alongside `report` on the final part only. Its `projects` and `titles` maps use the
+project hashes and anonymous session keys in that report. The receiver encrypts these names
+separately and decrypts them for administrator task details only. Daily reports and signed
+HTTPS uploads exclude this extension. A repeat push at the current revision can refresh or
+remove names. Older revisions cannot replace them.
 
 A linked device uses a signed `PATCH` to the snapshot path to report automatic sync changes. This sends no usage and leaves the last receipt time unchanged.
 

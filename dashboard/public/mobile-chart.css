@@ -1,8 +1,8 @@
 .trend-chart {
-  --trend-ink: #087458;
-  --trend-fill: #a2cebd;
-  --trend-grid: #d6e4db;
-  --trend-text: #586f64;
+  --trend-ink: var(--metric-token);
+  --trend-fill: var(--metric-token-fill);
+  --trend-grid: var(--chart-grid);
+  --trend-text: var(--muted);
   position: relative;
   container: trend / inline-size;
   display: flex;
@@ -17,17 +17,6 @@
   letter-spacing: normal;
 }
 .trend-chart[data-metric="costUSD"] {
-  --trend-ink: #ac5033;
-  --trend-fill: #e1b69c;
-  --trend-grid: #e3dbd4;
-}
-:root[data-theme="dark"] .trend-chart[data-mode="bars"] {
-  --trend-ink: var(--metric-token);
-  --trend-fill: var(--metric-token-fill);
-  --trend-grid: var(--chart-grid);
-  --trend-text: var(--muted);
-}
-:root[data-theme="dark"] .trend-chart[data-mode="bars"][data-metric="costUSD"] {
   --trend-ink: var(--metric-cost);
   --trend-fill: var(--metric-cost-fill);
 }

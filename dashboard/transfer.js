@@ -16,6 +16,7 @@ const {
   SnapshotConflict, validateReceivedSnapshot,
 } = require("../lib/snapshot.js");
 const { fileJSON } = require("../lib/file-json.js");
+const { applyPriceBundle, priceBundle, safePriceVersion, validVersion } = require("../lib/price-sync.js");
 
 const root = "/api/v1/ledgers/";
 
@@ -148,8 +149,11 @@ function readIncoming(dataDir, { from, to } = {}) {
     }));
 }
 
-const signaturePrefix = (id, method = "PUT") => Buffer.from((method === "PATCH"
-  ? "aiusage-device-connection-v1\n" : "aiusage-daily-snapshot-v1\n") + id + "\n");
+const signaturePrefix = (id, method = "PUT") => Buffer.from((
+  method === "PATCH" ? "aiusage-device-connection-v1\n"
+    : method === "GET" ? "aiusage-prices-v1\n"
+      : "aiusage-daily-snapshot-v1\n"
+) + id + "\n");
 const validSentAt = (sentAt) => Number.isSafeInteger(sentAt) && sentAt > 0 && sentAt <= Date.now() + 5 * 60_000;
 
 function latestAutoSync(entry, connection) {
@@ -181,7 +185,8 @@ function saveConnectionStatus(dataDir, id, entry, body) {
 
 function parseSnapshot(id, body, localId) {
   const value = parseObject(body);
-  const { name, revision, lastSync, rows, hourly, hourlyTools, hourlyModelCosts, earlierHourly, hourlyCache } = value;
+  const { name, revision, lastSync, rows, hourly, hourlyTools, hourlyModelCosts, earlierHourly, hourlyCache,
+    taskSessions } = value;
   if (typeof name !== "string" || !name.trim() || name.length > 100 ||
       /[\p{Cc}\p{Cf}\u2028\u2029]/u.test(name) || !Array.isArray(rows) ||
       rows.some((row) => typeof row?.costPartial !== "boolean")) {
@@ -211,7 +216,8 @@ function parseSnapshot(id, body, localId) {
     }
   }
   return { report: { ledger_id: id, name, revision, lastSync, rows: retained,
-    hourly, hourlyTools, hourlyModelCosts, earlierHourly, hourlyCache }, layout, connection };
+    hourly, hourlyTools, hourlyModelCosts, earlierHourly, hourlyCache,
+    ...(taskSessions !== undefined ? { taskSessions } : {}) }, layout, connection };
 }
 
 const hasHourlyUsage = (hour) => hour.totalTokens !== 0 || hour.costUSD !== 0 || hour.costPartial;
@@ -226,6 +232,11 @@ function checkConnection(entry, report, connection) {
   if (range && (report.rows.some(({ date, sessionUsage, sessionMetrics }) => date < range.since ||
     sessionUsage?.some(row => row.lastActive < range.start) ||
     sessionMetrics?.some(row => row.dayStart < range.start)) ||
+    report.taskSessions?.some((item) =>
+      (item.lastAt > 0 && item.lastAt < range.start) ||
+      (item.firstAt > 0 && item.firstAt < range.start) ||
+      Object.keys(item.turns ?? {}).some((date) =>
+        date < range.since || Date.parse(date + "T00:00:00") < range.start)) ||
     report.earlierHourly?.some((hour) => beforeCutoff(hour) && hasHourlyUsage(hour)) ||
     report.hourly?.some((hour, index) => beforeCutoff(hour) && (hasHourlyUsage(hour) ||
       report.hourlyCache?.[index] || report.hourlyTools?.[index].length ||
@@ -258,7 +269,12 @@ function saveSnapshot(dataDir, { report, layout, connection }, entry) {
   }
   let accepted;
   try {
-    accepted = acceptSnapshot(first ? null : previous, staged, report, layout);
+    // A new signed history boundary must also apply to cached task metadata.
+    const prior = first ? null : previous;
+    const limit = connection?.range;
+    const oldLimit = prior?._connection?.range;
+    const narrowed = limit && (!oldLimit || limit.start > oldLimit.start || limit.since > oldLimit.since);
+    accepted = acceptSnapshot(prior && narrowed ? { ...prior, taskSessions: undefined } : prior, staged, report, layout);
   } catch (error) {
     if (error instanceof SnapshotConflict) throw new HttpError(409, error.message);
     throw error;
@@ -281,9 +297,11 @@ function saveSnapshot(dataDir, { report, layout, connection }, entry) {
   }
   if (accepted.stage) writeJSON(pending, { ...accepted.stage, _connection: connection });
   else if (accepted.stage === null) fs.rmSync(pending, { force: true });
+  const priceVersion = last ? safePriceVersion() : null;
   return {
     updated: !!accepted.report,
     ...(layout.part ? { accepted: accepted.accepted, complete: accepted.complete } : {}),
+    ...(priceVersion ? { priceVersion } : {}),
   };
 }
 
@@ -297,6 +315,13 @@ function snapshotLedger(pathname) {
 }
 
 const isSnapshotPath = (pathname) => snapshotLedger(pathname) !== null;
+
+function pricesLedger(pathname) {
+  const id = pathname.startsWith(root) ? pathname.slice(root.length, -"/prices".length) : "";
+  return isLedgerId(id) && pathname === root + id + "/prices" ? id : null;
+}
+
+const isPricesPath = (pathname) => pricesLedger(pathname) !== null;
 
 function localLedgerId() {
   const { dbPath, openLedger } = require("../lib/ledger-store.js");
@@ -318,10 +343,12 @@ function createReceiverHandler({ dataDir, origin, trustedProxy = false }) {
   return async function handle(req, res) {
     const transport = requestTransport(req, publicOrigin, trustedProxy);
     if (!transport) throw new HttpError(403, "请使用配置的上报地址。");
-    const id = snapshotLedger(req.url);
-    if (!["PUT", "PATCH"].includes(req.method) || !id) throw new HttpError(404, "找不到该接口。");
+    const snapshotId = snapshotLedger(req.url);
+    const pricesId = req.method === "GET" ? pricesLedger(req.url) : null;
+    const id = pricesId ?? snapshotId;
+    if ((!pricesId && !["PUT", "PATCH"].includes(req.method)) || !id) throw new HttpError(404, "找不到该接口。");
     const limit = req.method === "PATCH" ? 1024 : maxSnapshotBytes;
-    checkBodyHeaders(req, limit);
+    if (req.method !== "GET") checkBodyHeaders(req, limit);
     if (active >= 2) throw rateError("上报繁忙，请稍后重试。", 1);
     const supplied = req.headers["x-aiusage-signature"];
     const record = fileJSON(uploaders, {})[id];
@@ -335,6 +362,15 @@ function createReceiverHandler({ dataDir, origin, trustedProxy = false }) {
     }
     failures.check(source, maxFailures);
     if (!key || typeof supplied !== "string" || !/^[\w-]{86}$/.test(supplied)) invalid();
+    if (pricesId) {
+      const ts = req.headers["x-aiusage-timestamp"];
+      const ms = Number(ts);
+      if (typeof ts !== "string" || !/^\d+$/.test(ts) || !validSentAt(ms) || ms < Date.now() - 5 * 60_000) invalid();
+      const prefix = signaturePrefix(id, "GET");
+      if (!crypto.verify(null, Buffer.concat([prefix, Buffer.from(ts)]), key, Buffer.from(supplied, "base64url"))) invalid();
+      json(res, 200, priceBundle());
+      return;
+    }
     if (entry.range && req.headers["x-aiusage-connection"] !== "1") {
       throw new HttpError(403, "Update the reporting client to preserve this device's history limit.");
     }
@@ -379,6 +415,7 @@ function createReceiver(options) {
       return;
     }
     if (isSnapshotPath(req.url)) context.path = "/api/v1/ledgers/:id/daily-snapshot";
+    else if (isPricesPath(req.url)) context.path = "/api/v1/ledgers/:id/prices";
     handle(req, res).catch((error) => fail(res, error));
   });
 }
@@ -491,7 +528,8 @@ async function pushSnapshot(base, keyFile, passphrase, options = {}) {
       return Buffer.from(JSON.stringify({ version, ledger_id: id, name, lastSync: report.lastSync,
         revision: report.revision, rows, hourly: report.hourly, hourlyTools: report.hourlyTools,
         hourlyModelCosts: report.hourlyModelCosts, earlierHourly: report.earlierHourly,
-        hourlyCache: report.hourlyCache, connection,
+        hourlyCache: report.hourlyCache, ...(report.taskSessions ? { taskSessions: report.taskSessions } : {}),
+        connection,
         ...(version >= 2 ? { window } : {}), ...(part ? { part } : {}) }));
     }
     const endpoint = new URL(root + id + "/daily-snapshot", target);
@@ -520,6 +558,7 @@ async function pushSnapshot(base, keyFile, passphrase, options = {}) {
       first = await send(payload.parts[0]);
     }
     let updated = false;
+    let remotePriceVersion;
     for (const [index, chunk] of payload.parts.entries()) {
       const response = index === 0 ? first : await send(chunk);
       if (!response.ok) {
@@ -532,12 +571,37 @@ async function pushSnapshot(base, keyFile, passphrase, options = {}) {
           (receipt.accepted !== true || (last && receipt.complete !== true)))) {
         throw Error("Invalid snapshot receipt.");
       }
+      if (last && validVersion(receipt.priceVersion)) remotePriceVersion = receipt.priceVersion;
       updated ||= receipt.updated;
     }
+    let priceSync;
+    let syncedPriceVersion = previous.priceVersion;
+    if (remotePriceVersion && remotePriceVersion !== previous.priceVersion) {
+      try {
+        const ts = String(Date.now());
+        const signature = crypto.sign(null, Buffer.concat([signaturePrefix(id, "GET"), Buffer.from(ts)]), key).toString("base64url");
+        const priceResponse = await fetch(new URL(root + id + "/prices", target), {
+          method: "GET",
+          headers: { "X-Aiusage-Timestamp": ts, "X-Aiusage-Signature": signature },
+          redirect: "error",
+          signal: AbortSignal.timeout(15_000),
+        });
+        if (priceResponse.ok) {
+          priceSync = applyPriceBundle(await priceResponse.json());
+          syncedPriceVersion = priceSync.version;
+        } else {
+          await priceResponse.body?.cancel();
+        }
+      } catch {
+        // Price sync is best-effort so snapshot uploads remain unaffected.
+      }
+    }
     if (updated || !previous.revision || payload.version === 3 ||
-        (payload.full && compareVersion(payload.report, previous) === 0)) {
+        (payload.full && compareVersion(payload.report, previous) === 0) ||
+        syncedPriceVersion !== previous.priceVersion) {
       const next = { id, scope, lastSync: payload.report.lastSync, revision: payload.report.revision,
-        protocol: payload.version, fullAt: payload.full ? Date.now() : previous.fullAt };
+        protocol: payload.version, fullAt: payload.full ? Date.now() : previous.fullAt,
+        ...(syncedPriceVersion ? { priceVersion: syncedPriceVersion } : {}) };
       withUploadLock(path.dirname(statePath), () => {
         const latest = readJSON(statePath, {});
         if (latest.id !== id || latest.scope !== scope || !latest.lastSync || compareVersion(next, latest) >= 0) {
@@ -546,7 +610,7 @@ async function pushSnapshot(base, keyFile, passphrase, options = {}) {
         }
       });
     }
-    return { updated };
+    return { updated, ...(priceSync ? { priceSync } : {}) };
   } finally {
     db.close();
   }
@@ -584,6 +648,6 @@ async function updateConnection(base, keyFile, passphrase, { autoSync } = {}) {
 }
 
 module.exports = {
-  changeUploader, connectionInfo, createReceiver, createReceiverHandler, isSnapshotPath, keypair, pushSnapshot,
+  changeUploader, connectionInfo, createReceiver, createReceiverHandler, isPricesPath, isSnapshotPath, keypair, pushSnapshot,
   readIncoming, readSigningKey, registerUploader, registeredUploader, rememberConnection, updateConnection, uploaderIds,
 };

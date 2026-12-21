@@ -31,6 +31,34 @@ On Windows and Linux, the logs must use a supported format and path. macOS
 desktop paths apply only on macOS. See the [pricing guide](pricing.md) for how
 recorded and estimated amounts are reported.
 
+## Orca entry point on macOS
+
+Collection opens `~/Library/Application Support/orca/agent-session-domain.db` read-only to
+identify local Claude Code, Codex and Antigravity sessions created by Orca. The ledger retains only
+the agent type and an opaque session key for this association, even if Orca clears its history.
+
+Token, request and cost totals still come from the underlying agent logs. Each session
+counts once and keeps its original entry point when resumed elsewhere. Imported sessions,
+remote sessions and records without a native session ID receive no Orca label. Missing
+agent logs contribute no estimated usage.
+
+## Task analysis metadata
+
+`abacat ledger sync` also derives local task metadata from the same logs: a project identity from
+the working directory or Git remote, trusted standalone titles, and timestamps and dedupe keys for
+user prompts. Only the project identity, title, category and turn times are stored; prompt and reply
+text is never stored. Task metadata is anonymous by default. A sender may also share display
+names and standalone titles with a [trusted SSH destination](ledger.md#project-names-and-session-titles-on-another-computer).
+Full paths and Git URLs stay local. Claude Code uses a manual title first, then an existing
+`ai-title` checked against the first prompt. Codex also reads thread
+titles from `session_index.jsonl` and `state_*.sqlite`; DSH accepts only `provider` titles; Kimi reads
+the working directory in `state.json` and `turn.prompt`/`turn.steer`; ZCode reads its session table
+and `real_user` prompts; Antigravity reads conversation summaries and `USER_EXPLICIT` inputs.
+
+Before sharing, the sender checks Codex and Antigravity titles against the first prompt and
+verifies the ZCode title source. It omits unconfirmed titles, prompt copies, paths and suspected
+credentials. The project label uses the repository short name or the final directory name.
+
 ## Test and configure sources
 
 1. Sign in as an administrator and open **Sources**. Use **Refresh** for one

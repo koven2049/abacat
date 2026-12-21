@@ -27,12 +27,15 @@ on a physical iPhone.
 
 To capture desktop and mobile reference screenshots in English and Chinese,
 run `node test/perf/demo.js --readme /tmp/abacat-screens`. The command saves
-PNG files with synthetic data. For all tested views and a 1200 × 630 link
-preview, run `node test/perf/demo.js --output /tmp/abacat-demo --og /tmp/abacat-preview.png`.
+PNG files with synthetic data. `tools-mcp[.zh].png` expands Playwright and GitHub
+in the MCP breakdown. `tools-skills[.zh].png` shows the Skills breakdown and
+diagnostics generated from the same synthetic tool activity. For all tested
+views and a 1200 × 630 link preview, run
+`node test/perf/demo.js --output /tmp/abacat-demo --og /tmp/abacat-preview.png`.
 
 ## Compare two revisions
 
-Use a frozen checkout that supports all five views. Keep the machine, browser
+Use a frozen checkout that supports all six views. Keep the machine, browser
 version and background load consistent.
 
 ```sh

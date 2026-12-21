@@ -8,7 +8,7 @@ const { brotliCompressSync, constants, gzipSync } = require("node:zlib");
 const { fileJSON } = require("../lib/file-json.js");
 const { createAuth, validFetchSite } = require("./auth.js");
 const { createCollection } = require("./collection.js");
-const { localDay, readUsage, readSourceDirectory, usagePeriod } = require("./data.js");
+const { readUsage, readSourceDirectory } = require("./data.js");
 const { createDeviceSync } = require("./device-sync.js");
 const { claimPath, createEnrollment, enrollmentPath } = require("./enrollment.js");
 const { isRequestId, uniqueName } = require("./link-policy.js");
@@ -17,14 +17,18 @@ const { createSourceChecks } = require("./source-checks.js");
 const { HttpError, acceptsEncoding, acceptsGzip, fail, json, parseObject, readBody, startRequest, writeJSON } = require("./http.js");
 const { createMobileLinks, WIDGET_FILENAME } = require("./mobile-link.js");
 const { accessLimiter, openTokens } = require("./tokens.js");
-const { createReceiverHandler, isSnapshotPath, readIncoming } = require("./transfer.js");
+const { createReceiverHandler, isPricesPath, isSnapshotPath, readIncoming } = require("./transfer.js");
 const { createWidget } = require("./widgets/api.js");
 const { widgetFile } = require("./widgets/iphone/widget-setup.mjs");
 
 const publicDir = path.join(__dirname, "public");
+const defaultVerificationDir = path.join(__dirname, "..", "verification");
+const verificationPath = /^\/([0-9a-f]{32}\.txt)$/;
 const pwa = require("./pwa.js");
 const js = "text/javascript; charset=utf-8";
 const managementScripts = ["core-ui.mjs", "core-controls.mjs", "management.js", "app-actions.js", "app.js"];
+const reportScripts = ["tasks-public.mjs", "usage-days.mjs", "desktop-dates.mjs"];
+const dateStyles = ["core.css", "styles.css", "date-filters.css"];
 const assets = {
   ...pwa.assets,
   // Keep browser imports and Scriptable downloads independent of the source layout.
@@ -35,6 +39,11 @@ const assets = {
   "/mobile.css": ["text/css; charset=utf-8", "core.css", "mobile.css", "mobile-chart.css", "session.css", "cache.css"],
   "/mobile-preview.css": ["text/css; charset=utf-8", "mobile.css", "mobile-chart.css"],
   "/desktop-sessions.mjs": [js, "desktop-sessions.mjs"],
+  "/desktop-tasks.mjs": [js, ...reportScripts, "desktop-tasks.mjs"],
+  "/desktop-tools.mjs": [js, ...reportScripts, "desktop-tools.mjs"],
+  "/tasks-public.mjs": [js, "tasks-public.mjs"],
+  "/tasks.css": ["text/css; charset=utf-8", ...dateStyles, "reports.css", "tasks.css"],
+  "/tools.css": ["text/css; charset=utf-8", ...dateStyles, "reports.css", "tools.css"],
   "/desktop-cache.mjs": [js, "cache-view.mjs", "desktop-cache.mjs"],
   "/cache-view.mjs": [js, "cache-view.mjs"],
   "/session-format.mjs": [js, "session-format.mjs"],
@@ -42,14 +51,15 @@ const assets = {
   "/session.css": ["text/css; charset=utf-8", "session.css"],
   "/mobile.js": [js, "core-ui.mjs", "core-controls.mjs", "mobile-view.mjs", "mobile.js"],
   "/mobile-view.mjs": [js, "mobile-view.mjs"],
+  "/mobile-tools.mjs": [js, "mobile-tools.mjs"],
   "/mobile-usage.mjs": [js, "mobile-usage.mjs"],
   "/mobile-chart.mjs": [js, "mobile-chart.mjs"],
   "/usage-math.mjs": [js, "usage-math.mjs"],
   "/usage-days.mjs": [js, "usage-days.mjs"],
-  "/styles.css": ["text/css; charset=utf-8", "core.css", "styles.css", "usage.css", "prices.css", "session.css", "cache.css"],
-  "/usage.css": ["text/css; charset=utf-8", "core.css", "styles.css", "usage.css", "session.css", "cache.css"],
+  "/styles.css": ["text/css; charset=utf-8", ...dateStyles, "usage.css", "prices.css", "session.css", "cache.css"],
+  "/usage.css": ["text/css; charset=utf-8", ...dateStyles, "usage.css", "session.css", "cache.css"],
   "/prices.css": ["text/css; charset=utf-8", "core.css", "styles.css", "prices.css"],
-  "/signin.css": ["text/css; charset=utf-8", "core.css", "signin.css"],
+  "/signin.css": ["text/css; charset=utf-8", "core.css", "signin.css", "tasks.css"],
   "/app.js": ["text/javascript; charset=utf-8", "core-ui.mjs", "usage-start.js"],
   "/usage-app.js": ["text/javascript; charset=utf-8", "core-ui.mjs", "core-controls.mjs", "usage-days.mjs", "usage-view.mjs", "app.js"],
   "/shell.js": [js, "core-ui.mjs", "core-controls.mjs", "app.js"],
@@ -57,7 +67,7 @@ const assets = {
   "/usage-view.js": ["text/javascript; charset=utf-8", "usage-days.mjs", "usage-view.mjs"],
   "/prices-view.js": ["text/javascript; charset=utf-8", "prices-view.mjs"],
   "/price-dialogs.mjs": ["text/javascript; charset=utf-8", "price-dialogs.mjs"],
-  "/signin.js": ["text/javascript; charset=utf-8", "core-ui.mjs", "core-controls.mjs", "signin.js"],
+  "/signin.js": ["text/javascript; charset=utf-8", "core-ui.mjs", "core-controls.mjs", "tasks-public.mjs", "signin.js"],
   "/api-guide.js": [js, "api-guide.js"],
   "/management.js": ["text/javascript; charset=utf-8", "management.js"],
   "/source-controls.js": ["text/javascript; charset=utf-8", "source-controls.js"],
@@ -74,7 +84,9 @@ const assets = {
   "/og.png": ["image/png", "og.png"],
 };
 const entryAssets = new Set(["/mobile.js", "/manage-entry.js", "/sources-entry.js", "/manage-entry.css",
-  "/app.js", "/shell.js", "/prices-entry.js", "/signin.js", "/usage.css", "/prices.css", "/signin.css"]);
+  "/app.js", "/shell.js", "/prices-entry.js", "/signin.js", "/usage.css", "/tasks.css", "/tools.css",
+  "/prices.css", "/signin.css"]);
+const highCompression = new Set([...entryAssets, "/desktop-tasks.mjs", "/desktop-tools.mjs"]);
 const securityHeaders = {
   "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; " +
     "img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
@@ -129,7 +141,15 @@ function prepareAsset(body, type, brotliQuality = 9) {
 }
 
 function assetContents(parts) {
-  const files = parts.map((part) => fs.readFileSync(path.join(publicDir, part), "utf8"));
+  const bundled = parts.includes("signin.js") || parts.includes("desktop-tasks.mjs") || parts.includes("desktop-tools.mjs");
+  const files = parts.map((part) => {
+    let source = fs.readFileSync(path.join(publicDir, part), "utf8");
+    // Concatenated bundles share one module scope; drop module exports there.
+    if (bundled && reportScripts.includes(part)) source = source.replace(/^export /gm, "");
+    if (bundled) source = source.replace(/^import .*from "\.\/([^"]+)";\n/gm,
+      (line, file) => parts.includes(file) ? "" : line);
+    return source;
+  });
   if (parts.includes("prices-view.mjs")) {
     const markup = fs.readFileSync(path.join(publicDir, "prices.html"), "utf8");
     files.unshift("const pricesMarkup = " + JSON.stringify(markup) + ";");
@@ -139,6 +159,25 @@ function assetContents(parts) {
   // Trim declaration separators without changing quoted text or selector spacing.
   return Buffer.from(source.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\s*([;{}])\s*|(:)\s+/g,
     (match, separator, colon) => separator || colon || match));
+}
+
+// WeChat domain verification: serve instance-specific proof files from an
+// untracked directory. Symlinks and non-regular files are ignored.
+function readVerification(dir, name) {
+  const target = path.join(dir, name);
+  let fd;
+  try {
+    fd = fs.openSync(target, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+    const info = fs.fstatSync(fd);
+    if (!info.isFile() || info.size > 4096) return null;
+    const body = Buffer.alloc(info.size);
+    const read = fs.readSync(fd, body, 0, info.size, 0);
+    return read === info.size ? body : null;
+  } catch {
+    return null;
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
 }
 
 function readDeviceSettings(file) {
@@ -175,9 +214,9 @@ function setDevice(file, id, change) {
 // Installers can check every bundled asset before opening a database or a socket.
 function stripGuestDashboard(html) {
   return html
-    .replace(/\s*<a href="#(?:sources|settings)"[^>]*>[^<]*<\/a>/g, "")
+    .replace(/\s*<a href="#(?:tools|sources|settings)"[^>]*>[^<]*<\/a>/g, "")
     .replace(/\s*<button id="phone-qr"[^>]*>[^<]*<\/button>/g, "")
-    .replace(/\s*<section id="(?:sources|settings)"[\s\S]*?<\/section>/g, "");
+    .replace(/\s*<section id="(?:tools|sources|settings)"[\s\S]*?<\/section>/g, "");
 }
 
 function prepareDashboard({ allowAnonymous = false } = {}) {
@@ -191,7 +230,7 @@ function prepareDashboard({ allowAnonymous = false } = {}) {
     if (entryAssets.has(key) && type === js) parts.push("register-sw.js");
     const body = type === "image/png" ? fs.readFileSync(path.join(publicDir, parts[0])) : assetContents(parts);
     assetHash.update(key).update(body);
-    return [[key, prepareAsset(body, type, entryAssets.has(key) ? 11 : 9)]];
+    return [[key, prepareAsset(body, type, highCompression.has(key) ? 11 : 9)]];
   });
   // The public proxy can extend cache lifetimes for static files.
   const assetPrefix = `/assets/${assetHash.digest("hex").slice(0, 16)}`;
@@ -209,6 +248,9 @@ function prepareDashboard({ allowAnonymous = false } = {}) {
     .replace("<!-- DASHBOARD_BOOT -->", () => `<script>${bootstrap}</script>`);
   const guestDashboard = stripGuestDashboard(dashboard);
   const signin = readTemplate("signin.html");
+  const anonymousTemplate = signin
+    .replace('data-initial-session="unknown"',
+      `data-initial-session="anonymous" data-allow-anonymous="${allowAnonymous ? "true" : "false"}"`);
   const landing = Object.fromEntries(["active", "guest", "anonymous", "setup"].map((state) => {
     const template = state === "active" ? dashboard : state === "guest" ? guestDashboard : signin;
     const replacement = state === "active" || state === "guest"
@@ -217,12 +259,34 @@ function prepareDashboard({ allowAnonymous = false } = {}) {
     const html = template.replace('data-initial-session="unknown"', replacement);
     return [state, prepareAsset(Buffer.from(html), "text/html; charset=utf-8", 11)];
   }));
-  return { files, assetPrefix, landing, activeCsp };
+  return { files, assetPrefix, landing, activeCsp, anonymousTemplate };
 }
 
 function createServer({ dataDir, origin, revision = null, trustedProxy = false, enableExternalApi = false,
-  allowAnonymous = false, autoRefreshSeconds = 0, staleAfterSeconds, collection = createCollection() }) {
-  const { files, assetPrefix, landing, activeCsp } = prepareDashboard({ allowAnonymous });
+  allowAnonymous = false, autoRefreshSeconds = 0, staleAfterSeconds, collection = createCollection(),
+  verificationDir = defaultVerificationDir }) {
+  const { files, assetPrefix, landing, activeCsp, anonymousTemplate } = prepareDashboard({ allowAnonymous });
+  let anonymousAsset = { at: 0, json: "", asset: null };
+  // Embed the public aggregate in the sign-in HTML so the page needs no extra request.
+  function anonymousLanding() {
+    const now = Date.now();
+    if (now - anonymousAsset.at > 15000) {
+      let json = "";
+      try {
+        const { publicSummary } = require("./tasks.js");
+        const data = publicSummary(new URLSearchParams({ preset: "30d" }), { ...usageOptions(), dataDir });
+        if ((data.categories ?? []).some((row) => row.sessions || row.tokens)) json = JSON.stringify(data);
+      } catch { /* sign-in still works without the public aggregate */ }
+      if (json !== anonymousAsset.json || !anonymousAsset.asset) {
+        const html = json
+          ? anonymousTemplate.replace("<!-- PUBLIC_TASKS_DATA -->",
+            () => `<script id="public-tasks-data" type="application/json">${json.replace(/</g, "\\u003c")}</script>`)
+          : anonymousTemplate.replace("<!-- PUBLIC_TASKS_DATA -->", "");
+        anonymousAsset = { at: now, json, asset: prepareAsset(Buffer.from(html), "text/html; charset=utf-8", 11) };
+      } else anonymousAsset.at = now;
+    }
+    return anonymousAsset.asset;
+  }
   const auth = createAuth({ dataDir, origin, trustedProxy, allowAnonymous });
   const settings = path.join(dataDir, "devices.json");
   const deviceSync = createDeviceSync({ dataDir, origin, staleAfterSeconds, readPrefs: () => readDeviceSettings(settings) });
@@ -331,6 +395,16 @@ function createServer({ dataDir, origin, revision = null, trustedProxy = false, 
     context.transport = transport.secure ? "https" : "loopback";
     for (const [name, value] of Object.entries(securityHeaders)) res.setHeader(name, value);
     if (transport.secure) res.setHeader("Strict-Transport-Security", hsts);
+    const verification = (method === "GET" || method === "HEAD") ? pathname.match(verificationPath) : null;
+    if (verification) {
+      context.path = "/verification";
+      const body = readVerification(verificationDir, verification[1]);
+      if (!body) throw new HttpError(404, "找不到该页面。");
+      res.setHeader("Cache-Control", "private, no-store");
+      res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Content-Length": body.length });
+      res.end(method === "HEAD" ? undefined : body);
+      return;
+    }
     if ((method === "GET" || method === "HEAD") && shortLink) {
       res.setHeader("Cache-Control", "private, no-store");
       res.setHeader("Referrer-Policy", "no-referrer");
@@ -376,7 +450,9 @@ function createServer({ dataDir, origin, revision = null, trustedProxy = false, 
       const active = role === "admin" || role === "guest";
       if (active) res.setHeader("Content-Security-Policy", activeCsp);
       const file = entrypoint
-        ? landing[role === "admin" ? "active" : role === "guest" ? "guest" : auth.setupRequired() ? "setup" : "anonymous"]
+        ? role === "admin" ? landing.active
+          : role === "guest" ? landing.guest
+          : auth.setupRequired() ? landing.setup : anonymousLanding()
         : files[staleWidget || pathname];
       const accept = req.headers["accept-encoding"];
       const encoding = file.br && acceptsEncoding(accept, "br") ? "br"
@@ -394,6 +470,10 @@ function createServer({ dataDir, origin, revision = null, trustedProxy = false, 
     }
     if (["PUT", "PATCH"].includes(method) && isSnapshotPath(pathname)) {
       context.path = "/api/v1/ledgers/:id/daily-snapshot";
+      return receiver(req, res);
+    }
+    if (method === "GET" && isPricesPath(pathname)) {
+      context.path = "/api/v1/ledgers/:id/prices";
       return receiver(req, res);
     }
     if (method === "POST" && pathname === claimPath) {
@@ -447,6 +527,13 @@ function createServer({ dataDir, origin, revision = null, trustedProxy = false, 
         ...(role === "guest" ? { role: "guest" } : {}),
       });
     }
+    // Whitelisted aggregate only: no project names, titles, rounds or session keys.
+    if (method === "GET" && pathname === prefix + "/tasks/summary") {
+      context.path = pathname;
+      const { publicSummary } = require("./tasks.js");
+      const result = publicSummary(url.searchParams, { ...usageOptions(), dataDir });
+      return json(res, 200, result, req.headers["accept-encoding"] ?? "");
+    }
     if (!["GET", "HEAD"].includes(method) && !auth.acceptsMutation(req)) {
       throw new HttpError(403, "请从看板页面发起操作。");
     }
@@ -478,12 +565,7 @@ function createServer({ dataDir, origin, revision = null, trustedProxy = false, 
       if (cacheCountsOnly) params.delete("cache");
       const options = { ...usageOptions(), cacheCountsOnly };
       const read = pathname.endsWith("/cache") ? readCache : readSessions;
-      let result;
-      if (read === readSessions && params.size === 1 && params.get("preset") === "7d") {
-        const now = Date.now();
-        const { from, to } = usagePeriod({ preset: "7d" }, localDay(new Date(now)));
-        result = readSessions(new URLSearchParams({ from, to }), { ...options, now, includeScope: true });
-      } else result = read(params, options);
+      const result = read(params, options);
       return json(res, 200, result, req.headers["accept-encoding"] ?? "",
         { replacer: cacheCountsOnly ? countsReplacer : undefined });
     }
@@ -514,6 +596,63 @@ function createServer({ dataDir, origin, revision = null, trustedProxy = false, 
     }
     if (isGuest) {
       throw new HttpError(403, "匿名模式下不允许此操作。");
+    }
+    if (method === "GET" && pathname === prefix + "/tools") {
+      context.path = pathname;
+      const { toolsReport } = require("./tools.js");
+      return json(res, 200, toolsReport(url.searchParams, { ...usageOptions(), dataDir }),
+        req.headers["accept-encoding"] ?? "");
+    }
+    if (method === "PUT" && pathname === prefix + "/tools/actions") {
+      context.path = pathname;
+      const body = await readObject(req);
+      const { setToolAction } = require("./tools-store.js");
+      try {
+        return json(res, 200, setToolAction(dataDir, body));
+      } catch {
+        throw new HttpError(400, "请填写有效的优化操作。");
+      }
+    }
+    if (method === "GET" && pathname === prefix + "/tasks") {
+      context.path = pathname;
+      const { adminReport } = require("./tasks.js");
+      return json(res, 200, adminReport(url.searchParams, { ...usageOptions(), dataDir }),
+        req.headers["accept-encoding"] ?? "");
+    }
+    if (method === "PATCH" && pathname === prefix + "/tasks/session") {
+      context.path = pathname;
+      const body = await readObject(req);
+      if (Object.keys(body).length !== 2 || !Object.hasOwn(body, "id") || !Object.hasOwn(body, "category")) {
+        throw new HttpError(400, "请选择有效的任务类别。");
+      }
+      const { setCategoryOverride, validSessionKey } = require("./tasks-store.js");
+      if (!validSessionKey(body.id) ||
+          !(body.category === null || (Number.isInteger(body.category) && body.category >= 0 && body.category <= 6))) {
+        throw new HttpError(400, "请选择有效的任务类别。");
+      }
+      setCategoryOverride(dataDir, body.id, body.category);
+      return json(res, 200, { id: body.id, category: body.category });
+    }
+    if (method === "PATCH" && pathname === prefix + "/tasks/project") {
+      context.path = pathname;
+      const body = await readObject(req);
+      const { setProjectOverride, validProjectKey } = require("./tasks-store.js");
+      const keys = Object.keys(body);
+      if (!validProjectKey(body.id) || keys.some((key) => !["id", "name", "mergeInto"].includes(key)) ||
+          !(body.name === undefined || body.name === null ||
+            (typeof body.name === "string" && body.name.trim().length <= 80 && !/[\u0000-\u001f\u007f]/.test(body.name))) ||
+          !(body.mergeInto === undefined || body.mergeInto === null || validProjectKey(body.mergeInto))) {
+        throw new HttpError(400, "请填写有效的项目设置。");
+      }
+      try {
+        setProjectOverride(dataDir, body.id, {
+          ...(body.name !== undefined ? { name: body.name === null ? null : body.name.trim() || null } : {}),
+          ...(body.mergeInto !== undefined ? { mergeInto: body.mergeInto } : {}),
+        });
+      } catch {
+        throw new HttpError(400, "请填写有效的项目设置。");
+      }
+      return json(res, 200, { ok: true });
     }
     if (method === "POST" && pathname === prefix + "/mobile-link") {
       context.path = pathname;

@@ -5,6 +5,7 @@
 /data/
 /run/
 /logs/
+/verification/
 .env
 *.sqlite3*
 *.aiusage-signing.pem

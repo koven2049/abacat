@@ -5,24 +5,32 @@ const { sessionId, counters, addCounters } = require("../lib/session-report.js")
 const { addCache, emptyCache } = require("../lib/cache-usage.js");
 const { validSessionUsage, validSessionMetrics } = require("../lib/snapshot.js");
 const { configuredProviders } = require("../lib/source-config.js");
-const { defaultStaleAfterSeconds, deviceReports, localDay, rowCache, summarize, usagePeriod } = require("./data.js");
+const { defaultStaleAfterSeconds, deviceReports, latestSync, localDay, rowCache, summarize, usagePeriod } = require("./data.js");
 const { HttpError } = require("./http.js");
 
 const selectors = new Set(["from", "to", "rolling", "device", "agent", "model", "id"]);
+const scopeSelectors = new Set(["preset", "from", "to", "scope", "device"]);
 
 function selection(params, now, cacheOnly = false) {
   const today = localDay(new Date(now));
-  const { from, to, id, agent, device, model, rolling } = Object.fromEntries(params);
+  const query = Object.fromEntries(params);
+  const { preset, scope, id, agent, device, model, rolling } = query;
+  const scoped = !cacheOnly && (preset !== undefined || scope !== undefined);
+  const allowed = scoped ? scopeSelectors : selectors;
   const invalid = new HttpError(400, "请选择有效的会话范围。");
-  if ([...params.keys()].some(key => !selectors.has(key) || params.getAll(key).length !== 1) ||
+  if ([...params.keys()].some(key => !allowed.has(key) || params.getAll(key).length !== 1) ||
+      (scope !== undefined && (scope !== "1" || preset !== undefined)) ||
       (cacheOnly && ["agent", "model", "id"].some(key => params.has(key))) ||
       (id !== undefined && !/^[a-f0-9]{32}$/.test(id)) || (model && !validReportModel(model)) ||
-      (rolling !== undefined && rolling !== "1") || !from || !to) throw invalid;
+      (rolling !== undefined && rolling !== "1")) throw invalid;
+  let period;
   try {
-    usagePeriod({ from, to }, today, false);
+    period = usagePeriod(query, today);
   } catch {
     throw invalid;
   }
+  const { from, to } = period;
+  if (!from || !to) throw invalid;
   const end = hourStart(now) + hourMs;
   const bounds = rolling ? { start: end - 24 * hourMs, end } : dayBounds({ from, to });
   // Calendar dates follow the same sender-local labels as the daily report.
@@ -31,7 +39,7 @@ function selection(params, now, cacheOnly = false) {
     from: new Date(bounds.start - 12 * hourMs).toISOString().slice(0, 10),
     to: new Date(bounds.end - 1 + 14 * hourMs).toISOString().slice(0, 10),
   } : { from, to };
-  return { id, agent, device, model, rolling, range, bounds, from, to, today };
+  return { id, agent, device, model, rolling, range, bounds, from, to, today, scoped };
 }
 
 // Group before a session can span multiple models. Keep local counters separate
@@ -166,13 +174,18 @@ function indexLocalSessions(report) {
 }
 
 function readSessions(params, { incoming, prefs = {}, now = Date.now(), includeScope = false, cacheCountsOnly,
-  staleAfterSeconds = defaultStaleAfterSeconds } = {}) {
-  const { id, agent, device, model, rolling, range, bounds, from, to, today } = selection(params, now);
+  staleAfterSeconds = defaultStaleAfterSeconds, includeTasks = false, includeToolPeers = false,
+  includeLastSync = false } = {}) {
+  const { id, agent, device, model, rolling, range, bounds, from, to, today, scoped } = selection(params, now);
+  includeScope ||= scoped;
   const reports = deviceReports({ ...range, incoming, device, prefs, sessions: { id },
     cacheCountsOnly, cacheWindow: rolling ? bounds : null });
   const names = new Map(configuredProviders().map(p => [p.id, p.label]));
   const groups = new Map();
   const devices = [];
+  const taskSessions = [];
+  const toolPeers = [];
+  const syncSources = [];
   let selected, partial = false;
   for (const report of reports) {
     const source = summarize(report, [], { prefs, now, staleAfterSeconds });
@@ -183,6 +196,14 @@ function readSessions(params, { incoming, prefs = {}, now = Date.now(), includeS
     }
     if (device && report.id !== device) continue;
     if (!device && report.kind === "local" && report.id === "local" && reports.length > 1) continue;
+    if (includeLastSync) syncSources.push(source);
+    if (includeToolPeers && report.kind === "peer" && report.peerName && report.lastSync) {
+      toolPeers.push({ deviceId: report.id, peer: report.peerName, revision: report.revision, lastSync: report.lastSync });
+    }
+    if (includeTasks && report.kind !== "local" && Array.isArray(report.taskSessions)) {
+      taskSessions.push({ deviceId: report.id, entries: report.taskSessions,
+        ...(report.kind === "peer" ? { peer: report.peerName, revision: report.revision, lastSync: report.lastSync } : {}) });
+    }
     if (!source.lastSync) partial = true;
     const index = report.kind === "local" && report.rows ? indexLocalSessions(report) : null;
     const rows = index ? (id ? index.byId.get(id) ?? [] : index.rows)
@@ -203,6 +224,7 @@ function readSessions(params, { incoming, prefs = {}, now = Date.now(), includeS
             lastActive: 0, ...counters() };
           groups.set(key, group);
         }
+        if (entry.entryPoint === "orca") group.entryPoint = "orca";
         if (entry.model) group.models.add(entry.model);
         if (entry.lastActive >= group.lastActive) {
           group.lastActive = entry.lastActive;
@@ -225,9 +247,13 @@ function readSessions(params, { incoming, prefs = {}, now = Date.now(), includeS
   const sessions = [...groups.values()].filter(row => !model || row.models.has(model))
     .map(row => ({ ...row, models: [...row.models].sort(), inputTokens: row.totalTokens - row.outputTokens }))
     .sort((a, b) => b.lastActive - a.lastActive || a.id.localeCompare(b.id));
-  if (!id) return { sessions, partial, ...(includeScope ? { scope: {
-    from, to, today, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, devices,
-  } } : {}) };
+  if (!id) {
+    const sync = latestSync(syncSources);
+    return { sessions, partial, ...(includeScope ? { scope: {
+      from, to, today, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, devices,
+    } } : {}), ...(includeTasks ? { taskSessions } : {}), ...(includeToolPeers ? { toolPeers } : {}),
+    ...(includeLastSync ? { lastSync: sync === null ? null : new Date(sync).toISOString() } : {}) };
+  }
   const session = sessions[0];
   if (!session) throw new HttpError(404, "找不到所选会话。");
   if (session.decodeMs && session.decodeTokens)

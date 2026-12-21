@@ -5,7 +5,7 @@ const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 const { test } = require("node:test");
 const { renderUsagePanel } = require("../dashboard/usage-panel.js");
-const { sessionDatesForPreset } = require("../dashboard/public/desktop-sessions.mjs");
+const { createDesktopSessions, sessionDatesForPreset } = require("../dashboard/public/desktop-sessions.mjs");
 const { desktopSessionFilters } = require("../dashboard/public/usage-view.mjs");
 const { dailyUsage, hourlyUsage, sumUsage } = require("../dashboard/public/usage-math.mjs");
 
@@ -79,7 +79,7 @@ test("server-rendered desktop session entrances carry exact IDs for each rank an
 test("desktop shell keeps session analysis and mobile inside the ordered top navigation", () => {
   const navigation = shell.match(/<nav id="nav"[^>]*>([\s\S]*?)<\/nav>/)[1];
   assert.deepEqual([...navigation.matchAll(/href="#([^"]+)"/g)].map((match) => match[1]),
-    ["usage", "sessions", "prices", "sources", "settings", "mobile"]);
+    ["usage", "sessions", "tools", "tasks", "prices", "sources", "settings", "mobile"]);
   assert.match(shell, /<section id="sessions" class="page"[^>]+ hidden>/);
   assert.match(shell, /id="mobile-preview"/);
   assert.doesNotMatch(shell, /<iframe\b/);
@@ -127,4 +127,108 @@ test("desktop drill-down carries the applied dates and device while adding its o
     { sessionEntry: "device", sessionId: "peer1", sessionLabel: "Other device" }),
   { ...base, device: "peer1", label: "Other device" });
   assert.deepEqual(desktopSessionFilters({ ...panel, activeDevice: "" }), { from, to });
+});
+
+test("desktop entry-point filtering composes with existing facets and survives date and evidence navigation", async () => {
+  const elements = new Map();
+  const document = { activeElement: null };
+  const byId = id => {
+    if (!elements.has(id)) {
+      const listeners = new Map();
+      elements.set(id, {
+        ownerDocument: document, classList: { add() {}, toggle() {} }, innerHTML: "", selectedOptions: [],
+        setAttribute() {}, toggleAttribute() {}, querySelector: () => null, querySelectorAll: () => [],
+        addEventListener: (name, callback) => listeners.set(name, callback),
+        removeEventListener: name => listeners.delete(name),
+        replaceChildren() { this.innerHTML = ""; },
+        trigger: (name, target) => listeners.get(name)({ target }),
+      });
+    }
+    return elements.get(id);
+  };
+  const rows = [
+    { id: "orca-codex", agentId: "codex", model: "codex-model", deviceId: device.id, entryPoint: "orca" },
+    { id: "orca-peer", agentId: "codex", model: "peer-model", deviceId: peer.id, entryPoint: "orca" },
+    { id: "orca-claude", agentId: "claude", model: "claude-model", deviceId: device.id, entryPoint: "orca" },
+    { id: "unknown-codex", agentId: "codex", model: "codex-model", deviceId: device.id },
+  ];
+  const scope = { today: to, timezone: "UTC", devices: [device, peer] };
+  const requests = [];
+  const dateFilter = { value: { from, to } };
+  let language = "en";
+  const page = createDesktopSessions({
+    byId, dateFilter, mountMarkup() {}, showMessage() {},
+    node: (tag, className, textContent) => ({ textContent }),
+    language: () => language, t: (zh, en) => language === "en" ? en : zh,
+    api(path) {
+      const { searchParams } = new URL(path, "http://localhost");
+      requests.push(searchParams);
+      const id = searchParams.get("id");
+      if (id) return { session: rows.find(row => row.id === id) };
+      const from = searchParams.get("from");
+      const device = searchParams.get("device");
+      const dated = from === report.from ? rows : rows.filter(row => !row.entryPoint);
+      return {
+        scope: { ...scope, from, to: searchParams.get("to") },
+        sessions: device ? dated.filter(row => row.deviceId === device) : dated,
+      };
+    },
+  });
+  const root = byId("sessions-content");
+  const facets = byId("session-facets");
+  const change = (control, value) => facets.trigger("change", { value, dataset: { sessionControl: control } });
+  const ids = () => Array.from(root.innerHTML.matchAll(/data-session-id="([^"]+)"/g), match => match[1]);
+
+  await page.open({ scope, filters: { from, to, device: device.id, agent: "codex", entryPoint: "orca" } });
+  assert.deepEqual(ids(), ["orca-codex"]);
+  assert.match(facets.innerHTML, /data-session-control="entryPoint" aria-label="Session entry point"/);
+  assert.match(facets.innerHTML, /value="orca" selected>Orca/);
+  assert.match(facets.innerHTML, /value="other">Other or unknown/);
+  assert.equal((root.innerHTML.match(/class="session-entry-badge">Orca/g) ?? []).length, 2);
+
+  await change("model", "codex-model");
+  const listRequests = requests.filter(params => !params.has("id")).length;
+  await change("entryPoint", "other");
+  assert.deepEqual(ids(), ["unknown-codex"]);
+  assert.doesNotMatch(root.innerHTML, /session-entry-badge/);
+  assert.equal(requests.filter(params => !params.has("id")).length, listRequests);
+
+  const deviceSelect = byId("session-device");
+  deviceSelect.value = peer.id;
+  await deviceSelect.trigger("change");
+  assert.deepEqual(ids(), []);
+  assert.match(facets.innerHTML, /value="other" selected/);
+  assert.equal(requests.at(-1).get("device"), peer.id);
+  deviceSelect.value = device.id;
+  await deviceSelect.trigger("change");
+  await change("entryPoint", "orca");
+  await byId("session-date-previous").trigger("click");
+  assert.deepEqual(ids(), []);
+  assert.match(root.innerHTML, /No matching sessions/);
+  assert.match(facets.innerHTML, /value="orca" selected/);
+
+  const originalDates = dateFilter.value;
+  page.close();
+  await page.open({ scope, filters: { from, to, sessionKeys: ["orca-claude", "unknown-codex"] } });
+  assert.deepEqual(ids(), ["orca-claude", "unknown-codex"]);
+  await change("entryPoint", "other");
+  assert.deepEqual(ids(), ["unknown-codex"]);
+  page.close();
+
+  await page.open();
+  assert.deepEqual(ids(), []);
+  assert.equal(dateFilter.value, originalDates);
+  assert.match(facets.innerHTML, /value="orca" selected/);
+  assert.match(facets.innerHTML, /value="codex" selected/);
+  assert.match(facets.innerHTML, /value="codex-model" selected/);
+
+  language = "zh-CN";
+  page.translate();
+  assert.match(facets.innerHTML, /data-session-control="entryPoint" aria-label="会话入口"/);
+  assert.match(facets.innerHTML, /value="other">其他或未识别/);
+  await change("entryPoint", "");
+  assert.deepEqual(ids(), ["unknown-codex"]);
+  assert.doesNotMatch(facets.innerHTML, /data-session-control="entryPoint"/);
+  assert.ok(requests.every(params => !params.has("entryPoint")));
+  page.close();
 });

@@ -1,88 +1,12 @@
-.usage-heading { margin-bottom: .9rem; }
-.usage-heading h1 { font-size: clamp(1.65rem, 3vw, 2rem); }
-
-.date-stepper {
-  display: flex;
-  align-items: center;
-  gap: .3rem;
-  color: var(--muted);
-  font-size: .83rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.date-stepper .button { border-color: transparent; background: transparent; }
-.date-stepper .button:hover:not(:disabled) { border-color: var(--line); background: var(--surface); }
-.date-stepper :is(#usage-period, #session-period) { min-width: 9.75rem; text-align: center; }
-.date-stepper .button[aria-disabled="true"] { border-color: transparent; color: var(--muted); background: transparent; cursor: default; }
-
-.usage-filters {
+#session-evidence {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: .6rem 1rem;
-  margin-bottom: 1rem;
-}
-
-.date-presets {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .15rem;
-  padding: .22rem;
-  border: 1px solid var(--line);
-  border-radius: .65rem;
-  background: var(--surface);
-}
-
-.date-presets .button {
-  min-height: 2.3rem;
-  padding-inline: .75rem;
-  border-color: transparent;
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-.date-presets .button:hover:not(:disabled) { border-color: transparent; color: var(--accent); }
-.date-presets .button:is([aria-pressed="true"], [aria-expanded="true"], [data-selected]) {
-  border-color: var(--line);
-  color: var(--accent);
-  background: var(--soft);
-}
-
-.date-presets .button:disabled { background: transparent; }
-
-.device-filter {
-  position: relative;
-  display: block;
-  width: min(100%, 15rem);
+  gap: .45rem;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
-
-.device-filter::after { top: 50%; }
-
-.device-filter select {
-  display: block;
-  appearance: none;
-  width: 100%;
-  min-width: 0;
-  height: 2.85rem;
-  padding-inline: .8rem 1.9rem;
-  text-overflow: ellipsis;
-}
-
-.custom-dates {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 12rem)) max-content;
-  align-items: end;
-  gap: .55rem .7rem;
-  margin-bottom: 1rem;
-  padding: .75rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-}
-
-.custom-dates label { min-width: 0; color: var(--muted); }
+#session-evidence a { text-decoration: none; }
 
 @media (width > 34rem) and (hover: hover) and (pointer: fine) {
   #sessions {
@@ -101,9 +25,6 @@
   #sessions .session-toolbar { margin-block-end: .4rem; }
   #sessions :is(.session-toolbar, .session-filters) { gap: .25rem .55rem; }
 }
-.custom-dates input { display: block; margin-top: .25rem; }
-.custom-dates .field-error { grid-column: 1 / -1; }
-
 #usage-loading { padding-block: .35rem; }
 
 .usage-overview {
@@ -141,6 +62,8 @@
 .metric-swatch { flex: none; width: .48rem; height: .48rem; border-radius: 50%; }
 .cost-swatch { background: var(--metric-cost); }
 .token-swatch { background: var(--metric-token); }
+#total-cost { color: var(--metric-cost); }
+#total-tokens { color: var(--metric-token); }
 
 .totals dd {
   margin-top: .25rem;
@@ -328,6 +251,10 @@ circle.chart-cost-line, .chart-cost-point { fill: var(--metric-cost); }
 }
 
 .rank-note { margin-top: .35rem; font-size: .82rem; }
+#entry-points { margin-top: 1rem; padding-top: .85rem; border-top: 1px solid var(--line); }
+#entry-points-title { font-size: var(--font-body); color: var(--muted); }
+#entry-list { margin-top: .4rem; gap: .25rem; }
+#entry-list [data-session-entry="orca"] > :first-child { color: var(--accent); }
 .rank-item { min-height: 1.75rem; padding: 0; font-size: var(--font-body); }
 .rank-item > span:first-child { min-width: 0; overflow-wrap: anywhere; font-weight: 580; }
 .rank-more { margin-top: .7rem; border-top: 1px solid var(--line); }
@@ -457,7 +384,6 @@ circle.chart-cost-line, .chart-cost-point { fill: var(--metric-cost); }
 }
 
 @media (max-width: 53rem) {
-  .device-filter { width: min(100%, 12rem); }
   .usage-overview {
     grid-template-areas: "summary" "timeline";
     grid-template-columns: minmax(0, 1fr);
@@ -481,7 +407,6 @@ circle.chart-cost-line, .chart-cost-point { fill: var(--metric-cost); }
   }
 }
 
-.usage-as-of { margin-top: .2rem; font-size: .78rem; }
 .usage-actions { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: 1rem; }
 .usage-actions .toolbar { margin-inline-start: auto; flex-wrap: wrap; }
 .usage-actions p { font-size: .8rem; }
@@ -493,18 +418,6 @@ circle.chart-cost-line, .chart-cost-point { fill: var(--metric-cost); }
 #chart-error { padding-block: .4rem; font-size: .82rem; }
 
 @media (max-width: 34rem) {
-  .date-stepper { gap: .12rem; }
-  .date-stepper span#usage-period { min-width: 0; }
-  .date-presets {
-    display: grid;
-    width: 100%;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: .12rem;
-  }
-  .date-presets .button { min-height: 2.75rem; padding-inline: .2rem; font-size: .83rem; }
-  .device-filter { width: 100%; }
-  .custom-dates { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .custom-dates .button { grid-column: 1 / -1; justify-self: end; }
   .totals dd { font-size: clamp(1rem, 15cqi, 1.35rem); }
   .exact-token-total {
     position: absolute;
@@ -520,7 +433,6 @@ circle.chart-cost-line, .chart-cost-point { fill: var(--metric-cost); }
   .token-plot .plot-body { height: 7.5rem; }
   .daily-details summary { padding-block: .7rem; }
   .source-actions .button { min-height: 2.75rem; }
-  .usage-heading { align-items: start; flex-wrap: wrap; }
   .usage-actions .toolbar { margin-inline-start: 0; }
   .source-table tr > :first-child { padding-inline-start: .5rem; }
   .source-table tr > :last-child { padding-inline-end: .5rem; }

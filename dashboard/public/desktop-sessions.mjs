@@ -1,4 +1,5 @@
 import { deviceChoices, rangeDays, shiftDate } from "./usage-math.mjs";
+import { adjacentPeriod } from "./usage-days.mjs";
 import { createSessionView } from "./session-view.mjs";
 import { icon } from "./session-format.mjs";
 
@@ -15,6 +16,10 @@ const markup = `
     </div>
   </header>
   <div id="session-scope" class="usage-filters" hidden>
+    <div id="session-evidence" hidden>
+      <a class="button quiet" href="#tools" data-en="Back to suggestion">返回优化建议</a>
+      <span id="session-evidence-project" class="muted"></span>
+    </div>
     <div id="session-presets" class="date-presets" role="group" aria-label="时间范围" data-en-aria-label="Date range">
       <button class="button" type="button" data-session-preset="today" aria-pressed="false" data-en="Today">今天</button>
       <button class="button" type="button" data-session-preset="yesterday" aria-pressed="false" data-en="Yesterday">昨天</button>
@@ -51,7 +56,7 @@ export function sessionDatesForPreset(today, preset) {
   return { from: shiftDate(to, 1 - presetDays[preset]), to };
 }
 
-export function createDesktopSessions({ api, byId, language, mountMarkup, node, showMessage, t }) {
+export function createDesktopSessions({ api, byId, dateFilter, language, mountMarkup, node, showMessage, t }) {
   mountMarkup("sessions", markup);
   const root = byId("sessions-content");
   const deviceSelect = byId("session-device");
@@ -63,7 +68,7 @@ export function createDesktopSessions({ api, byId, language, mountMarkup, node, 
   const dateError = byId("session-date-error");
   const presets = byId("session-presets");
   const custom = byId("session-date-custom");
-  let scope, filters, pending, component, preset;
+  let scope, filters, pending, component, preset, priorScope;
 
   function setForm(open) {
     dateForm.hidden = !open;
@@ -76,11 +81,15 @@ export function createDesktopSessions({ api, byId, language, mountMarkup, node, 
   }
 
   function renderScope() {
-    const { from, to, device } = filters;
+    const { from, to, device, projectName, sessionKeys } = filters;
+    const evidence = Boolean(sessionKeys);
     const period = byId("session-period");
     period.textContent = from === to ? from.replaceAll("-", "/")
       : `${from.replaceAll("-", "/")} – ${to.slice(from.slice(0, 4) === to.slice(0, 4) ? 5 : 0).replaceAll("-", "/")}`;
     const active = root.ownerDocument.activeElement;
+    previous.hidden = next.hidden = presets.hidden = evidence;
+    byId("session-evidence").hidden = !evidence;
+    byId("session-evidence-project").textContent = projectName ?? "";
     previous.disabled = from <= minDate;
     next.disabled = to >= scope.today;
     if ((active === previous && previous.disabled) || (active === next && next.disabled)) custom.focus();
@@ -101,12 +110,14 @@ export function createDesktopSessions({ api, byId, language, mountMarkup, node, 
     deviceSelect.disabled = devices.length < 2 && !device;
     startDate.max = endDate.max = scope.today;
     byId("session-scope").hidden = false;
-    byId("session-date-stepper").hidden = false;
+    const stepper = byId("session-date-stepper");
+    stepper.setAttribute("aria-label", evidence ? t("时间范围", "Date range") : t("浏览日期", "Browse dates"));
+    stepper.hidden = false;
   }
 
   function load(options) {
     component ??= createSessionView(root, { locale: language, timezone: () => scope.timezone, mode: "desktop",
-      fetcher: api, filterHost: byId("session-facets"), onClearFilter: () => {
+      fetcher: api, filterHost: byId("session-facets"), sessionKeys: filters.sessionKeys, onClearFilter: () => {
         delete filters.agent;
         delete filters.model;
         delete filters.label;
@@ -118,29 +129,34 @@ export function createDesktopSessions({ api, byId, language, mountMarkup, node, 
 
   function changeRange(dates, nextPreset) {
     preset = nextPreset;
+    dateFilter.value = preset ? { preset } : dates;
     filters = { ...filters, ...dates };
     setForm(false);
     return load();
   }
 
-  async function open(intent, fallback) {
-    const source = intent ?? (!scope ? fallback : undefined);
-    if (source) {
-      ({ scope, filters, preset } = source);
+  async function open(intent) {
+    if (intent) {
+      if (intent.filters.sessionKeys) priorScope = { scope, filters, preset };
+      ({ scope, filters, preset } = intent);
       filters = { ...filters };
       return load({ resetFilters: true });
     }
-    if (scope) return load();
     pending?.abort();
     const request = pending = new AbortController();
     byId("session-scope-error").hidden = true;
     byId("session-scope-loading").hidden = false;
     try {
-      const initialList = await api("/usage/sessions?preset=7d&cache=counts", { signal: request.signal });
+      // Resolve relative dates against the dashboard day, even after midnight.
+      const selection = dateFilter.value;
+      const params = new URLSearchParams(selection);
+      if (!selection.preset) params.set("scope", "1");
+      if (filters?.device) params.set("device", filters.device);
+      const initialList = await api(`/usage/sessions?${params}&cache=counts`, { signal: request.signal });
       if (request.signal.aborted) return;
       scope = initialList.scope;
-      preset = "7d";
-      filters = { from: scope.from, to: scope.to };
+      preset = selection.preset;
+      filters = { ...filters, from: scope.from, to: scope.to };
       return load({ initialList });
     } catch (error) {
       if (!request.signal.aborted && error.status !== 401) byId("session-scope-error").hidden = false;
@@ -153,18 +169,8 @@ export function createDesktopSessions({ api, byId, language, mountMarkup, node, 
   }
 
   function step(direction) {
-    const { from, to } = filters;
-    const days = rangeDays(from, to);
-    const start = direction < 0 && rangeDays(minDate, from) <= days
-      ? minDate : shiftDate(from, direction * days);
-    const end = shiftDate(start, days - 1);
-    const until = end > scope.today ? scope.today : end;
-    const since = until === end ? start : shiftDate(until, 1 - days);
-    const nextPreset = Object.keys(presetDays).find((key) => {
-      const candidate = sessionDatesForPreset(scope.today, key);
-      return candidate.from === since && candidate.to === until;
-    });
-    return changeRange({ from: since, to: until }, nextPreset);
+    const { from, to, preset } = adjacentPeriod({ ...filters, today: scope.today }, direction);
+    return changeRange({ from, to }, preset);
   }
 
   presets.addEventListener("click", (event) => {
@@ -204,6 +210,11 @@ export function createDesktopSessions({ api, byId, language, mountMarkup, node, 
       }
       component = undefined;
       setForm(false);
+      if (priorScope) ({ scope, filters, preset } = priorScope);
+      priorScope = undefined;
+      root.replaceChildren();
+      byId("session-scope").hidden = true;
+      byId("session-date-stepper").hidden = true;
     },
   };
 }

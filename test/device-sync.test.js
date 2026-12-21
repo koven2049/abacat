@@ -153,6 +153,87 @@ test("peers setup preserves a custom port, validates changes and resets it for a
   assert.deepEqual(readPeerConfig().pushTo, { ssh: "other@lab" });
 });
 
+test("SSH task names and tool stats need independent consent for the configured sender and destination", (t) => {
+  fixture(t);
+  const setup = (...args) => spawnSync(process.execPath, [path.resolve(__dirname, "../lib/peers.js"),
+    "setup", ...args], { encoding: "utf8" });
+  assert.notEqual(setup("--task-names", "on").status, 0);
+  assert.notEqual(setup("--tool-stats", "on").status, 0);
+  writePeerConfig(config);
+  assert.notEqual(setup("--task-names", "yes").status, 0);
+  assert.notEqual(setup("--tool-stats", "yes").status, 0);
+  assert.throws(() => writePeerConfig({ ...config, pushTo: { ...config.pushTo, toolStats: "yes" } }), /toolStats/);
+  assert.deepEqual(readPeerConfig(), config);
+  for (const change of [["--id", "other"], ["--port", "23"], ["--remote-cli", ""], ["--push-to", "other@lab"]]) {
+    writePeerConfig(config);
+    assert.equal(setup("--task-names", "on").status, 0);
+    assert.equal(readPeerConfig().pushTo.toolStats, undefined);
+    assert.equal(setup("--tool-stats", "on").status, 0);
+    assert.equal(setup("--receive-from", "").status, 0);
+    assert.equal(readPeerConfig().pushTo.taskNames, true);
+    assert.equal(readPeerConfig().pushTo.toolStats, true);
+    assert.equal(setup(...change).status, 0);
+    assert.equal(readPeerConfig().pushTo.taskNames, undefined);
+    assert.equal(readPeerConfig().pushTo.toolStats, undefined);
+  }
+  assert.equal(setup("--task-names", "off", "--tool-stats", "off").status, 0);
+  assert.equal(readPeerConfig().pushTo.taskNames, false);
+  assert.equal(readPeerConfig().pushTo.toolStats, false);
+});
+
+test("SSH pushes private names separately and verifies receiver acknowledgement", {
+  skip: process.platform === "win32" && "The SSH fixture needs a POSIX executable",
+}, (t) => {
+  const { home } = fixture(t);
+  const { pushPeerReport } = require("../lib/ledger-peer.js");
+  const db = openLedger(true);
+  t.after(() => db.close());
+  revision(db, "fixture", {}, "fixture");
+  put(db, "last_sync", Date.now());
+  require("../lib/task-history.js").schema(db);
+  db.prepare("INSERT INTO task_sessions (file_id, source, session, cwd, title) VALUES (?,?,?,?,?)")
+    .run("fixture", "claude", "original-session", path.join(home, "demo-project"), "Synthetic session title");
+  const capture = path.join(home, "capture");
+  fs.writeFileSync(path.join(home, "ssh"), `#!${process.execPath}
+const fs = require("node:fs");
+const input = fs.readFileSync(0);
+const file = ${JSON.stringify(capture)};
+fs.writeFileSync(file, input);
+const { report: {lastSync, revision}, taskNames, toolStats } = JSON.parse(input);
+console.log(JSON.stringify({ receiver: "receiver", peer: "${config.id}", updated: true, lastSync, revision,
+  toolStats: fs.existsSync(file + ".legacy") ? undefined : Boolean(toolStats),
+  taskNames: fs.existsSync(file + ".legacy") ? undefined : Boolean(taskNames) }));
+`, { mode: 0o700 });
+  function push(mode, toolStats) {
+    const result = pushPeerReport(db, { ...config, pushTo: { ...config.pushTo, taskNames: mode, toolStats } });
+    assert.equal(result.error, undefined);
+    const snapshot = JSON.parse(fs.readFileSync(capture));
+    const report = JSON.stringify(snapshot.report);
+    for (const privateValue of ["original-session", "demo-project", home, "Synthetic session title"]) {
+      assert.ok(!report.includes(privateValue));
+    }
+    assert.equal(Object.hasOwn(snapshot.report, "toolStats"), false);
+    return { names: snapshot.taskNames, confirmed: result.namesConfirmed,
+      stats: snapshot.toolStats, toolsConfirmed: result.toolsConfirmed };
+  }
+  assert.equal(push(undefined).names, undefined);
+  const sent = push(true);
+  assert.equal(sent.confirmed, true);
+  assert.equal(sent.stats, undefined);
+  assert.equal(sent.toolsConfirmed, undefined);
+  const tools = push(undefined, true);
+  assert.equal(tools.names, undefined);
+  assert.ok(Array.isArray(tools.stats));
+  assert.equal(tools.toolsConfirmed, true);
+  assert.equal(push(true, false).stats, null);
+  assert.deepEqual(Object.values(sent.names.projects), ["demo-project"]);
+  assert.deepEqual(Object.values(sent.names.titles), ["Synthetic session title"]);
+  assert.equal(push(false).names, null);
+  fs.writeFileSync(capture + ".legacy", "");
+  assert.equal(push(true).confirmed, false);
+  assert.equal(push(undefined, true).toolsConfirmed, false);
+});
+
 test("SSH selects the installed peer command once and accepts only known probe headings", {
   skip: process.platform === "win32" && "The isolated SSH fixture needs a POSIX shell",
 }, (t) => {

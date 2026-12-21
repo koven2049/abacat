@@ -85,7 +85,24 @@ if (anonymousButton) anonymousButton.addEventListener("click", async () => {
   }
 });
 
-initAppearance(() => showLogin(setupRequired));
+let publicTasks = null;
+try {
+  const embedded = byId("public-tasks-data")?.textContent;
+  if (embedded) publicTasks = JSON.parse(embedded);
+} catch { /* public summary is optional on the sign-in page */ }
+
+function renderPublicTasks() {
+  if (!publicTasks) return;
+  const section = byId("public-tasks");
+  if (!section) return;
+  renderPublicSummary(byId("public-tasks-body"), publicTasks, { locale });
+  section.hidden = false;
+}
+
+initAppearance(() => {
+  showLogin(setupRequired);
+  renderPublicTasks();
+});
 
 try {
   if (sessionStorage.getItem("aiusage.expired")) {

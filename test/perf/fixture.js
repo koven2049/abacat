@@ -76,6 +76,7 @@ function demoPeer(now, share, device) {
     row.sessionUsage ??= [];
     const key = sessionId(device, fact.source, fact.session);
     row.sessionUsage.push({ key, model: fact.model, cache,
+      ...(fact.source === "codex" && fact.model === "GPT-5.4 mini" ? { entryPoint: "orca" } : {}),
       lastActive: fact.time, totalTokens: fact.total, outputTokens: fact.output, requests: fact.requests,
       costUSD: fact.cost, costPartial: false });
     if (fact.source === "codex" && !row.sessionMetrics?.some(entry => entry.key === key)) {
@@ -88,6 +89,100 @@ function demoPeer(now, share, device) {
     }
   }
   return splitHourlyCache(report);
+}
+
+const demoProjects = [
+  { cwd: "/Users/demo/workspace/ai-workspace", remote: "git@github.com:demo/monitor-bot.git" },
+  { cwd: "/Users/demo/workspace/content-studio", remote: "git@github.com:demo/copy-kit.git" },
+  { cwd: "/Users/demo/workspace/market-radar", remote: "git@github.com:demo/stock-signal.git" },
+  { cwd: "/Users/demo/workspace/ops-box", remote: "git@github.com:demo/server-deploy.git" },
+  { cwd: "/Users/demo/workspace/quant-notes", remote: "git@github.com:demo/value-calc.git" },
+  { cwd: "/Users/demo/workspace/readbook", remote: "git@github.com:demo/essay-drafts.git" },
+  { cwd: "/Users/demo/workspace/travel-map", remote: "git@github.com:demo/trip-planner.git" },
+  { cwd: "/Users/demo/workspace/team-docs", remote: "git@github.com:demo/wiki-sync.git" },
+  { cwd: "/Users/demo/workspace/data-pipeline", remote: "git@github.com:demo/etl-jobs.git" },
+  { cwd: "/Users/demo/workspace/web-demo", remote: "git@github.com:demo/landing-page.git" },
+  { cwd: "/Users/demo/notes/笔记整理", remote: null },
+  { cwd: "/Users/demo/notes/素材归档", remote: null },
+  { cwd: "/Users/demo/notes/播客草稿", remote: null },
+  { cwd: "/Users/demo/notes/活动策划", remote: null },
+];
+const demoTitles = [
+  "梳理周报模板并生成摘要", "排查本地构建缓存失效", "调研向量检索的开源方案", "整理财报季关键指标",
+  "写一篇短篇科幻故事", "配置定时备份与告警", "重构导出模块的接口", "对比三款图表组件库",
+  "分析行业估值变化", "整理播客口播稿", "排查登录状态过期问题", "搭建个人知识库索引",
+  "编写数据清洗脚本", "设计活动签到流程", "修复表格导出乱码", "研究定价策略与竞品",
+  "整理旅行路线清单", "优化首页加载速度", "编写接口自动化测试", "草拟项目立项说明",
+  "分析用户留存数据", "修改部署脚本端口", "整理会议纪要要点", "写一段产品文案",
+  "排查定时任务失败原因", "调研开源许可证差异", "整理客户反馈分类", "实现批量重命名工具",
+  "整理读书笔记卡片", "优化数据库慢查询", "对比基金持仓变化", "起草游记开篇",
+];
+
+function demoTaskPlans(now, facts) {
+  const cutoff = now - 31 * 86_400_000;
+  const sessions = new Map();
+  for (const { fact } of facts) {
+    if (!fact.time || fact.time < cutoff) continue;
+    const id = fact.source + "\0" + fact.session;
+    let entry = sessions.get(id);
+    if (!entry) sessions.set(id, entry = { source: fact.source, session: fact.session, times: [] });
+    entry.times.push(fact.time);
+  }
+  const plans = [];
+  for (const entry of sessions.values()) {
+    let seed = 7;
+    for (const ch of entry.session + entry.source) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
+    const title = demoTitles[seed % demoTitles.length];
+    const project = demoProjects[(seed >>> 5) % demoProjects.length];
+    const count = 1 + (seed % 6);
+    const start = Math.min(...entry.times);
+    const end = Math.max(...entry.times);
+    const span = Math.max(end - start, 20 * 60_000);
+    const turns = Array.from({ length: count }, (_, index) =>
+      start + Math.round((span * index) / Math.max(1, count - 1)) + (index ? index * 1_000 : 0));
+    plans.push({ ...entry, title, project, category: require("../../lib/task-category.js").classifyTask(title, ""), turns });
+  }
+  return plans;
+}
+
+function seedDemoTasks(db, checkout, now, facts) {
+  const taskHistory = require(path.join(checkout, "lib/task-history.js"));
+  taskHistory.schema(db);
+  const insertSession = db.prepare(`INSERT OR REPLACE INTO task_sessions
+    (file_id, source, session, cwd, git_url, title, parent, first_at, last_at, turns_known, category)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?)`);
+  const insertTurn = db.prepare("INSERT OR REPLACE INTO task_turns (file_id, source, session, turn_id, time) VALUES (?,?,?,?,?)");
+  for (const plan of demoTaskPlans(now, facts)) {
+    const firstAt = Math.min(...plan.turns), lastAt = Math.max(...plan.turns);
+    insertSession.run("demo-local", plan.source, plan.session, plan.project.cwd, plan.project.remote,
+      plan.title, null, firstAt, lastAt, 1, plan.category);
+    plan.turns.forEach((time, index) => insertTurn.run("demo-local", plan.source, plan.session, "t" + index, time));
+  }
+}
+
+function demoPeerTasks(now, facts, device) {
+  const taskHistory = require("../../lib/task-history.js");
+  const { sessionId } = require("../../lib/session-report.js");
+  return demoTaskPlans(now, facts).map((plan) => {
+    const project = taskHistory.projectInfo(plan.project.cwd, plan.project.remote);
+    const turns = {};
+    for (const time of plan.turns) {
+      const date = new Date(time).toISOString().slice(0, 10);
+      turns[date] = (turns[date] ?? 0) + 1;
+    }
+    return {
+      key: sessionId(device, plan.source, sessionId(device, plan.source, plan.session)),
+      source: plan.source,
+      project: project?.key ?? null,
+      projectKind: project?.kind ?? null,
+      category: plan.category,
+      parent: null,
+      firstAt: Math.min(...plan.turns),
+      lastAt: Math.max(...plan.turns),
+      turnsKnown: true,
+      turns,
+    };
+  });
 }
 
 function seedLedger(checkout, now, demo) {
@@ -106,12 +201,14 @@ function seedLedger(checkout, now, demo) {
     // Equal activity timestamps are ordered by session IDs derived from the ledger ID.
     db.exec("UPDATE identity SET ledger_id='3a85f2b2-ccdc-495a-9946-898b21c52b60'");
     const evidence = db.prepare("INSERT INTO evidence VALUES (?,?,?,?,?,1)");
-    demoUsage(now, 824 / 1286).facts.forEach(({ fact, usage }, i) => {
+    const demoFacts = demoUsage(now, 824 / 1286).facts;
+    demoFacts.forEach(({ fact, usage }, i) => {
       const key = String(i);
       const id = i + 1;
       evidence.run(id, fact.source, key, key, JSON.stringify({ usage }));
       facts.run(fact.source, key, JSON.stringify({ ...fact, selectedEvidenceId: id }));
     });
+    seedDemoTasks(db, checkout, now, demoFacts);
   }
   for (let day = 0; !demo && day < 180; day++) {
     const point = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - day, 12));
@@ -134,12 +231,14 @@ function seedLedger(checkout, now, demo) {
     ["sample@air", "0d77d3c8-e2cb-461a-b6af-9c878498b1a5", 317],
     ["sample@laptop", "f0e2a51b-44c1-4c0c-97c3-96f97963cf49", 145],
   ]) {
+    const peerUsage = demo ? demoUsage(now, volume / 1286) : null;
     const synthetic = demo ? demoPeer(now, volume / 1286, id) : { rows };
     insertPeer.run(peer, now.valueOf(), now.valueOf(), JSON.stringify({
       granularity: "daily", lastSync: syncAt, generatedAt: syncAt, revision: 1,
       ledger_id: id, tenant_id: id, since: null, rows: synthetic.rows,
       hourly: synthetic.hourly, earlierHourly: synthetic.earlierHourly,
       hourlyTools: synthetic.hourlyTools, hourlyModelCosts: synthetic.hourlyModelCosts, hourlyCache: synthetic.hourlyCache,
+      ...(peerUsage ? { taskSessions: demoPeerTasks(now, peerUsage.facts, id) } : {}),
     }));
   }
   db.exec("COMMIT");

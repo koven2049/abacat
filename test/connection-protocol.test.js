@@ -177,7 +177,9 @@ test("only a complete signed upload for the current request sets first-sync stat
   assert.deepEqual((await signed(send, signer, id, part(0, today.since))).body,
     { updated: false, accepted: true, complete: false });
   assert.equal((await poll(issued.requestId)).body.status, "linked");
-  assert.deepEqual((await signed(send, signer, id, part(1, tomorrow))).body,
+  const complete = (await signed(send, signer, id, part(1, tomorrow))).body;
+  assert.equal(typeof complete.priceVersion, "string");
+  assert.deepEqual({ updated: complete.updated, accepted: complete.accepted, complete: complete.complete },
     { updated: true, accepted: true, complete: true });
   assert.deepEqual((await poll(issued.requestId)).body, { status: "synced", name: "Private host", agents, autoSync: true });
   const list = await send("/api/v1/device-sync", { headers: admin });

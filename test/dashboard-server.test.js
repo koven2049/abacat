@@ -273,7 +273,22 @@ test("dashboard serves its frontend and gates persisted device settings with a l
   assert.equal(initialList.scope.to, initialList.scope.today);
   assert.equal(Date.parse(initialList.scope.to) - Date.parse(initialList.scope.from), 6 * 86_400_000);
   assert.ok(initialList.scope.timezone && Array.isArray(initialList.scope.devices));
+  const list = async (query, status = 200) =>
+    expectJSON(await request(base, "/api/v1/usage/sessions?" + query, { cookie }), status);
+  for (const [preset, days] of [["today", 1], ["yesterday", 1], ["30d", 30], ["90d", 90]]) {
+    const { scope } = await list("preset=" + preset + "&cache=counts");
+    assert.equal(Date.parse(scope.to) - Date.parse(scope.from), (days - 1) * 86_400_000);
+    assert.equal(Date.parse(scope.today) - Date.parse(scope.to), preset === "yesterday" ? 86_400_000 : 0);
+    const range = `from=${scope.from}&to=${scope.to}`;
+    assert.deepEqual((await list(range + "&scope=1")).scope, scope);
+    assert.equal((await list(range)).scope, undefined);
+  }
+  for (const query of ["scope=1", "preset=91d", "preset=7d&from=2025-01-01", "preset=7d&preset=30d",
+    "preset=7d&scope=1", "from=2025-01-01&to=2025-01-01&scope=0", "preset=7d&rolling=1"]) {
+    await list(query, 400);
+  }
   await expectJSON(await request(base, initialSessions + "&model=beta", { cookie }), 400);
+  await expectJSON(await request(base, "/api/v1/usage/cache?preset=7d", { cookie }), 400);
   assert.deepEqual((await expectJSON(await request(base, cache, { cookie }), 200)).rows, []);
   await expectJSON(await request(base, cache + "&agent=codex", { cookie }), 400);
   await expectJSON(await request(base, cache + "&rolling=0", { cookie }), 400);
@@ -647,12 +662,13 @@ test("independent HTTPS receiver keeps multiple signed ledgers current and revok
   await expectJSON(await request(backend, upload, { method: "PUT", body: {} }), 401);
   f.runOperator(["allow-upload", airId, `${air.key}.pub`]);
   f.runOperator(["allow-upload", miniId, `${mini.key}.pub`]);
-  assert.deepEqual(await Promise.all([air.push(), mini.push()]), [{ updated: true }, { updated: true }]);
-  assert.deepEqual(await air.push(), { updated: false });
+  const initial = await Promise.all([air.push(), mini.push()]);
+  assert.deepEqual(initial.map(({ updated }) => ({ updated })), [{ updated: true }, { updated: true }]);
+  assert.equal((await air.push()).updated, false);
   assert.equal(air.seed(14, "06"), airId);
-  assert.deepEqual(await air.push(), { updated: true });
+  assert.equal((await air.push()).updated, true);
   assert.equal(air.seed(99, "05"), airId);
-  assert.deepEqual(await air.push(), { updated: false });
+  assert.equal((await air.push()).updated, false);
   await assert.rejects(air.push(mini), /HTTP 401/);
   const wrongPassphrase = testPassword();
   await assert.rejects(air.push({ key: air.key, passphrase: wrongPassphrase }), (error) => {

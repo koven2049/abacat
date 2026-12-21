@@ -5,19 +5,35 @@
 [![Node](https://img.shields.io/badge/node-%E2%89%A5%2022.15-339933.svg)](https://nodejs.org/)
 [![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Ubuntu-lightgrey.svg)](#quick-start)
 
-English · [简体中文](README.zh.md)　|　[Quick start](#quick-start) · [Multiple devices](#multiple-devices) · [Development and deployment](#development-and-deployment) · [More guides](#more-guides)
+English · [简体中文](README.zh.md)　|　[Quick start](#quick-start) · [Tools and skills](#tools-and-skills) · [Multiple devices](#multiple-devices) · [Development and deployment](#development-and-deployment) · [More guides](#more-guides)
 
-Abacat tracks token usage locally for AI coding tools such as Codex and Claude Code and estimates costs at API rates. Compare usage across computers, check [cache hit rates](docs/dashboard.md#cache-analysis), and explore [individual sessions](docs/dashboard.md#session-analysis) in one dashboard.
+**Where did your tokens go? Which MCP servers, skills, and built-in tools did your assistant use?**
 
-**Your prompts and code stay on your computer. Abacat requires no account and collects no telemetry.**
+Abacat tracks usage locally from Codex, Claude Code, and other AI coding tools, with one dashboard for all your computers. Compare [projects and tasks](docs/dashboard.md#task-analysis), find [the sessions that used the most tokens](docs/dashboard.md#session-analysis), and see [cache hit rates](docs/dashboard.md#cache-analysis) and estimated costs at API rates.
+
+Your code and conversations stay on your computer. Abacat requires no account and collects no telemetry.
 
 [Live demo (anonymous sign-in)](https://abacat.koven2049.app) · [Desktop preview](docs/images/web-demo.webp) · [Mobile preview](docs/images/mobile-demo.webp)
 
 <div align="center">
-  <video src="https://github.com/user-attachments/assets/6facf2f9-6009-41ef-ba41-c2d78849a6ba" width="520" controls muted autoplay loop playsinline></video>
+  <a href="docs/media/abacat-demo.mp4"><img src="docs/media/abacat-demo.gif" width="320" alt="Watch the 20-second Abacat demo with sound"></a>
 </div>
 
 ![Run the dashboard on one computer, sync usage from others, and view it on a phone or widget.](docs/images/device-overview.svg)
+
+![Task distribution shows session counts, tokens and shares by category.](docs/images/tasks.png)
+
+![Projects and sessions list titles, categories, rounds and tokens within each project.](docs/images/task-sessions.png)
+
+## Tools and skills
+
+Administrators can expand an **MCP server** to see which tools return the most data or get retried most often. In this example with synthetic data, `browser_snapshot` accounts for nearly three-quarters of Playwright’s output.
+
+![Playwright and GitHub expanded in the MCP breakdown, with output sizes and retries by tool.](docs/images/tools-mcp.png)
+
+**Skills** separates explicit calls from inferred ones. **Built-in** shows how often your assistant reads files or runs shell commands. On desktop, select **Run diagnostics** to trace repeated retries back to the sessions where they happened. [Read the guide](docs/dashboard.md#tools-and-skills)
+
+![Skills and two findings about large Playwright responses and repeated retries in GitHub code search.](docs/images/tools-skills.png)
 
 ## Quick start
 

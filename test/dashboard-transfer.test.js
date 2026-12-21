@@ -263,7 +263,9 @@ test("receiver rejects invalid signed uploads and preserves accepted state on re
   ]) {
     const response = await put(JSON.stringify(candidate));
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { updated });
+    const receipt = await response.json();
+    assert.equal(receipt.updated, updated);
+    assert.match(receipt.priceVersion, /^[0-9a-f]{64}$/);
     const [stored] = readIncoming(dir);
     if (updated) {
       const { receivedAt, ...report } = stored;
@@ -284,7 +286,9 @@ test("receiver rejects invalid signed uploads and preserves accepted state on re
   };
   const deltaResponse = await put(JSON.stringify(delta));
   assert.equal(deltaResponse.status, 200);
-  assert.deepEqual(await deltaResponse.json(), { updated: true });
+  const deltaReceipt = await deltaResponse.json();
+  assert.equal(deltaReceipt.updated, true);
+  assert.match(deltaReceipt.priceVersion, /^[0-9a-f]{64}$/);
   assert.deepEqual(readIncoming(dir)[0].rows, [priorDay]);
   assert.deepEqual(readIncoming(dir)[0].hourly, hourly);
   assert.deepEqual(readIncoming(dir)[0].earlierHourly, earlierHourly);
@@ -292,7 +296,9 @@ test("receiver rejects invalid signed uploads and preserves accepted state on re
   const fullResponse = await put(JSON.stringify({ ...delta, revision: 4, window: null,
     hourly: undefined, earlierHourly: undefined }));
   assert.equal(fullResponse.status, 200);
-  assert.deepEqual(await fullResponse.json(), { updated: true });
+  const fullReceipt = await fullResponse.json();
+  assert.equal(fullReceipt.updated, true);
+  assert.match(fullReceipt.priceVersion, /^[0-9a-f]{64}$/);
   assert.deepEqual(readIncoming(dir)[0].rows, []);
   assert.ok(!Object.hasOwn(readIncoming(dir)[0], "hourly"));
   assert.ok(!Object.hasOwn(readIncoming(dir)[0], "earlierHourly"));
@@ -301,7 +307,7 @@ test("receiver rejects invalid signed uploads and preserves accepted state on re
   const first = { ...large, rows: [priorDay], part: { index: 0, count: 2 },
     window: { from: priorDay.date, to: priorDay.date } };
   const cache = { read: 6, input: 4, write: 0, savedUSD: null, partial: true };
-  const entry = { key: "f".repeat(32), lastActive: Date.parse(snapshot.lastSync), model: "fixture",
+  const entry = { key: "f".repeat(32), lastActive: Date.parse(snapshot.lastSync), model: "fixture", entryPoint: "orca",
     requests: 1, totalTokens: 12, outputTokens: 2, costUSD: null, costPartial: true, cache };
   const dayStart = Date.parse(row.date);
   const metrics = { key: entry.key, dayStart, dayEnd: dayStart + 86_400_000,
@@ -318,7 +324,7 @@ test("receiver rejects invalid signed uploads and preserves accepted state on re
       [{ ...metrics, context: { ...metrics.context, at: dayStart - 1 } }],
       [{ ...metrics, phases: { tool: -5 } }], [{ ...metrics, phases: { text: 5 } }]]
       .map(sessionMetrics => [{ ...second, rows: [{ ...detailedRow, sessionMetrics }] }, 400]),
-    ...[{ title: "private-canary" }, { key: "original-session" }, { outputTokens: 3 },
+    ...[{ title: "private-canary" }, { key: "original-session" }, { outputTokens: 3 }, { entryPoint: "private-canary" },
       { cache: { ...cache, path: "private-canary" } }, { reasoningTokens: 3 }].map(extra =>
       [{ ...second, rows: [{ ...detailedRow, sessionUsage: [{ ...entry, ...extra }] }] }, 400]),
     [{ ...second, hourlyCache: hourlyCache.slice(1) }, 400],
@@ -337,7 +343,10 @@ test("receiver rejects invalid signed uploads and preserves accepted state on re
     assert.deepEqual(readIncoming(dir)[0].rows, []);
   }
   const complete = await put(JSON.stringify(second));
-  assert.deepEqual(await complete.json(), { updated: true, accepted: true, complete: true });
+  const completeReceipt = await complete.json();
+  assert.match(completeReceipt.priceVersion, /^[0-9a-f]{64}$/);
+  delete completeReceipt.priceVersion;
+  assert.deepEqual(completeReceipt, { updated: true, accepted: true, complete: true });
   const committed = readIncoming(dir)[0];
   assert.deepEqual(committed.rows, [priorDay, detailedRow]);
   assert.deepEqual(committed.hourlyCache, hourlyCache);
@@ -351,7 +360,12 @@ test("receiver rejects invalid signed uploads and preserves accepted state on re
 
   for (const part of [first, second]) {
     const replay = await put(JSON.stringify(part));
-    assert.deepEqual(await replay.json(), { updated: false, accepted: true, complete: true });
+    const replayReceipt = await replay.json();
+    if (replayReceipt.priceVersion !== undefined) {
+      assert.match(replayReceipt.priceVersion, /^[0-9a-f]{64}$/);
+      delete replayReceipt.priceVersion;
+    }
+    assert.deepEqual(replayReceipt, { updated: false, accepted: true, complete: true });
   }
   assert.deepEqual(readIncoming(dir)[0], committed);
   const altered = { ...second, hourlyModelCosts: hourlyModelCosts.with(-1,

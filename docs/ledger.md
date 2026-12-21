@@ -36,6 +36,17 @@ desktop session. The job runs about every 15 minutes to collect, send any
 configured snapshot, and check for a daily backup. Maintenance reports backup
 errors separately from collection results.
 
+`ledger status`, `ledger sync` and `maintain` report `taskCoverage` for today and the previous two days
+on this computer and in received SSH snapshots. Each entry in `gaps` identifies a device and source,
+sessions without task metadata (`missingSessions` and `missingTokens`), and the difference between
+daily and session token totals (`ungroupedTokens`). An empty list covers received usage only. Check each
+device's last sync separately. A failed check returns `null`. Scheduled collection logs gaps and failures.
+
+The local ledger keeps extracted task records when logs rotate, become unreadable or need reclassification.
+Entries without supporting source records no longer supply shared names. The receiver matches anonymous
+metadata by ledger, source and session to retain tasks still referenced by recent usage. Name sharing
+remains a separate sender setting.
+
 Ledger sync also updates [skill invocation counts](skills.md). Full ledger backups include these records.
 The standalone pi and DSH session reports use session IDs in the `title` field.
 
@@ -105,6 +116,34 @@ verification with forwarding disabled.
   delivery with `abacat peers push`.
 - When adding a new source, update the dashboard and receiving CLI before
   the sender. Older receivers reject snapshots with unknown source IDs.
+
+### Project names and session titles on another computer
+
+Update the receiving CLI and dashboard first, then the sender. Check the destination in
+`abacat peers`. For a trusted SSH account, run these commands on the sender.
+
+```sh
+abacat peers setup --task-names on
+abacat peers push
+```
+
+This option defaults to off. Manual and scheduled pushes include project display names and
+trusted standalone titles for this destination. Changing the destination, port, remote CLI or
+sender ID resets the option. To remove current names on the receiver, use
+`abacat peers setup --task-names off` and push again. Existing backups keep their ciphertext.
+Configure each direction separately. Signed HTTPS uploads always use anonymous task metadata.
+
+### Sharing tool statistics
+
+Tool statistics require separate consent and default to off. Update both ends, run
+`abacat peers setup --tool-stats on` on the sender, then run `abacat peers push`.
+Manual and scheduled pushes to this SSH account include the last 90 calendar days of tool,
+MCP and Skill names, pseudonymous session IDs and numeric statistics. This adds no messages,
+arguments, commands, result content or paths. The receiver encrypts this data separately.
+Regular snapshots, HTTPS uploads and onward pushes exclude it. Changing the destination,
+port, remote CLI or sender ID resets consent. Run `abacat peers setup --tool-stats off` and
+push again to clear the current copy. Existing backups keep their ciphertext. An older
+receiver or an oversized payload can leave tool statistics unconfirmed while usage syncs.
 
 ### Snapshot coverage
 

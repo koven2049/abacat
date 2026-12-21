@@ -25,6 +25,8 @@ const modes = {
   viaUsage: { path: "/#usage", ready: "sources", authenticated: true },
   manage: { path: "/#settings", ready: "settings", authenticated: true },
   prices: { path: "/#prices", ready: "prices", authenticated: true },
+  tools: { path: "/#tools", ready: "tools", authenticated: true },
+  tasks: { path: "/#tasks", ready: "tasks", authenticated: true },
 };
 const mobileMode = { mobile: { path: "/#mobile", ready: "mobile", authenticated: true,
   viewport: { width: 390, height: 844 } } };

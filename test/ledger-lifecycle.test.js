@@ -234,7 +234,7 @@ const fs = require("node:fs");
 const { spawnSync } = require("node:child_process");
 if (process.env.FIXTURE_PEER_OFFLINE || process.argv.at(-2) !== "bob@mini") process.exit(255);
 const input = fs.readFileSync(0);
-fs.writeFileSync(process.env.FIXTURE_PEER_PAYLOAD, input);
+if (input.length) fs.writeFileSync(process.env.FIXTURE_PEER_PAYLOAD, input);
 const receiver = spawnSync("/bin/sh", ["-c", process.argv.at(-1)], {
   env: { ...process.env, HOME: process.env.FIXTURE_PEER_HOME },
   input, stdio: ["pipe", "inherit", "inherit"],

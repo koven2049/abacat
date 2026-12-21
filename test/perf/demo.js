@@ -17,9 +17,256 @@ Options:
   --og FILE      Save a 1200 × 630 PNG of the usage view for link previews.
   -h, --help     Show this help.`;
 
+async function checkStartup(browser, endpoint) {
+  const context = await contextFor(browser, endpoint, { colorScheme: "light", serviceWorkers: "block" });
+  const css = Promise.withResolvers();
+  const script = Promise.withResolvers();
+  try {
+    const page = await context.newPage();
+    page.setDefaultTimeout(8000);
+    await page.addInitScript(() => localStorage.setItem("aiusage.theme", "dark"));
+    await page.goto(endpoint.base);
+    await page.locator('[data-ready="dashboard"]').waitFor();
+    // Routing disables the HTTP cache. Hold each resource across a reload.
+    await page.route("**/usage.css", async route => { await css.promise; await route.continue(); });
+    await page.route("**/app.js", async route => { await script.promise; await route.continue(); });
+    await page.reload({ waitUntil: "commit" });
+    await page.locator("#logout").waitFor({ state: "attached" });
+    const exposed = () => page.evaluate(() => [...document.querySelectorAll(".skip-link, .topbar")]
+      .some(node => node.getClientRects().length > 0));
+    assert.equal(await exposed(), false, "unstyled navigation during reload");
+    assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
+    css.resolve();
+    await page.waitForFunction(() => document.querySelector("link[data-view=usage]")?.sheet);
+    assert.equal(await exposed(), false, "untranslated navigation before script startup");
+    script.resolve();
+    await page.locator('[data-ready="dashboard"]').waitFor();
+    assert.equal(await page.locator("#logout").isVisible(), true);
+    assert.equal(await page.locator("#logout").textContent(), "Sign out");
+    await page.route("**/usage.css", route => route.abort());
+    await page.reload();
+    await page.locator("#boot-error").waitFor();
+    assert.equal(await exposed(), false, "navigation exposed after stylesheet failure");
+  } finally {
+    css.resolve();
+    script.resolve();
+    await context.close();
+  }
+}
+
 async function checkLayout(page, name) {
   const fits = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
   assert.ok(fits, name + " overflows the viewport");
+}
+
+async function checkReportDates(browser, endpoint) {
+  const context = await contextFor(browser, endpoint, { locale: "zh-CN", serviceWorkers: "block" });
+  try {
+    for (const view of ["tasks", "tools"]) {
+      const page = await context.newPage();
+      page.setDefaultTimeout(8000);
+      const id = suffix => page.locator("#" + view + "-" + suffix);
+      const preset = value => page.locator(`[data-${view.slice(0, -1)}-preset="${value}"]`);
+      const query = async (action, expected) => {
+        const [response] = await Promise.all([
+          page.waitForResponse(r => new URL(r.url()).pathname === "/api/v1/" + view),
+          action(),
+        ]);
+        assert.deepEqual(Object.fromEntries(new URL(response.url()).searchParams), expected);
+        const data = await response.json();
+        const range = data.range ?? data;
+        const selected = expected.preset ? preset(expected.preset).and(page.locator("[aria-pressed=true]"))
+          : id("date-custom").and(page.locator("[data-selected]"));
+        await selected.waitFor();
+        return range;
+      };
+      const initial = await query(() => page.goto(endpoint.base + "#" + view), { preset: "7d" });
+      await id("as-of time").waitFor();
+      assert.equal(await id("as-of time").getAttribute("datetime"), initial.lastSync);
+      assert.deepEqual(await id("presets button").allTextContents(),
+        ["今天", "昨天", "最近 7 天", "最近 30 天", "最近 90 天", "自定义"]);
+      const day = offset => new Date(Date.parse(initial.today) + offset * 86_400_000).toISOString().slice(0, 10);
+      assert.equal(initial.from, day(-6));
+      for (const [value, start, end] of [["today", 0, 0], ["yesterday", -1, -1], ["30d", -29, 0], ["90d", -89, 0]]) {
+        const { from, to } = await query(() => preset(value).click(), { preset: value });
+        assert.deepEqual([from, to], [day(start), day(end)]);
+      }
+      assert.ok(await id("next").isDisabled());
+      await query(() => id("previous").click(), { from: day(-179), to: day(-90) });
+      await query(() => id("next").click(), { preset: "90d" });
+      await id("date-custom").click();
+      const apply = () => id("custom-dates button").click();
+      await id("date-end").fill(day(-90));
+      await apply();
+      await id("date-error").waitFor();
+      await id("date-start").fill(day(-180));
+      await apply();
+      await id("date-error").waitFor();
+      assert.match(await id("date-error").textContent(), /90/);
+      await id("date-start").fill(day(-179));
+      await query(apply, { from: day(-179), to: day(-90) });
+      assert.ok(await id("custom-dates").isHidden());
+      await page.setViewportSize({ width: 320, height: 780 });
+      await checkLayout(page, view + " filters");
+      await page.close();
+    }
+  } finally {
+    await context.close();
+  }
+}
+
+async function checkOrcaSessions(browser, endpoint) {
+  const context = await contextFor(browser, endpoint, { serviceWorkers: "block" });
+  try {
+    const page = await context.newPage();
+    page.setDefaultTimeout(8000);
+    await page.goto(endpoint.base);
+    await page.locator('#entry-list [data-session-entry="orca"][data-session-id="codex"]').click();
+    await page.locator("#sessions .session-row .session-entry-badge").first().waitFor();
+    const facet = name => page.locator(`#session-facets [data-session-control="${name}"]`);
+    assert.equal(await facet("entryPoint").inputValue(), "orca");
+    assert.equal(await facet("agent").inputValue(), "codex");
+    assert.equal(await page.locator("#sessions .session-row:not(:has(.session-entry-badge))").count(), 0);
+    await facet("entryPoint").selectOption("other");
+    await page.locator("#sessions .session-row:not(:has(.session-entry-badge))").first().waitFor();
+    assert.equal(await page.locator("#sessions .session-row .session-entry-badge").count(), 0);
+  } finally {
+    await context.close();
+  }
+}
+
+async function checkLinkedDesktopDates(browser, endpoint) {
+  const context = await contextFor(browser, endpoint, { serviceWorkers: "block" });
+  const endpoints = { usage: "usage", sessions: "usage/sessions", tools: "tools", tasks: "tasks" };
+  const prefixes = { usage: "usage", sessions: "session", tools: "tools", tasks: "tasks" };
+  const attributes = { usage: "data-preset", sessions: "data-session-preset", tools: "data-tool-preset", tasks: "data-task-preset" };
+  try {
+    // A second click can navigate away before the very first filter's script arrives.
+    const fast = await context.newPage();
+    fast.setDefaultTimeout(8000);
+    const bundle = Promise.withResolvers();
+    try {
+      await fast.route("**/usage-app.js", async route => { await bundle.promise; await route.continue(); });
+      await fast.goto(endpoint.base);
+      const loading = fast.waitForRequest("**/usage-app.js");
+      await fast.locator('[data-preset="90d"]').click();
+      await loading;
+      await fast.locator('#nav a[href="#tasks"]').click();
+      bundle.resolve();
+      await fast.locator('#tasks[data-ready="tasks"] [data-task-preset="90d"][aria-pressed=true]').waitFor();
+    } finally {
+      bundle.resolve();
+      await fast.close();
+    }
+    for (const entry of ["usage", "tools", "tasks"]) {
+      const page = await context.newPage();
+      page.setDefaultTimeout(8000);
+      const nav = view => () => page.locator(`#nav a[href="#${view}"]`).click();
+      const preset = (view, value) => page.locator(`#${view} [${attributes[view]}="${value}"]`);
+      const custom = view => page.locator(view === "usage" ? "#date-custom" : `#${prefixes[view]}-date-custom`);
+      const requests = [];
+      page.on("request", request => requests.push(new URL(request.url())));
+      let today;
+      const day = offset => new Date(Date.parse(today) + offset * 86_400_000).toISOString().slice(0, 10);
+      const check = async (view, action, value, start, end = 0, device = null) => {
+        const pathname = "/api/v1/" + endpoints[view];
+        const requestIndex = requests.length;
+        const [request] = await Promise.all([
+          page.waitForRequest(request => new URL(request.url()).pathname === pathname),
+          action(),
+        ]);
+        const checkQuery = ({ searchParams: params }) => {
+          const expected = value ?? [day(start), day(end)];
+          const actual = params.get("preset") ?? [params.get("from"), params.get("to")];
+          assert.deepEqual(actual,
+            view === "sessions" && Array.isArray(actual) ? [day(start), day(end)] : expected,
+            `${entry} entry → ${view} request (expected ${expected})`);
+          assert.equal(params.get("device"), device, `${view} request device`);
+        };
+        if (today) checkQuery(new URL(request.url()));
+        const response = await request.response();
+        assert.ok(response?.ok(), `${view} date request failed`);
+        const data = await response.json();
+        const range = data.range ?? data.scope ?? data;
+        today ??= range.today;
+        const [from, to] = [day(start), day(end)];
+        if (view !== "sessions" || data.scope) assert.deepEqual([range.from, range.to], [from, to]);
+        const selected = value ? preset(view, value).and(page.locator("[aria-pressed=true]"))
+          : custom(view).and(page.locator("[data-selected]"));
+        await selected.waitFor();
+        assert.deepEqual(await page.locator(`#${view} [${attributes[view]}][aria-pressed=true]`)
+          .evaluateAll((buttons, attr) => buttons.map(button => button.getAttribute(attr)), attributes[view]),
+          value ? [value] : []);
+        const label = (from === to ? from : `${from} – ${to.slice(from.slice(0, 4) === to.slice(0, 4) ? 5 : 0)}`)
+          .replaceAll("-", "/");
+        await page.locator(`#${prefixes[view]}-period`).and(page.getByText(label, { exact: true })).waitFor();
+        for (const url of requests.slice(requestIndex).filter(url => url.pathname === pathname)) checkQuery(url);
+      };
+      await check(entry, () => page.goto(endpoint.base + "#" + entry), "7d", -6);
+      if (entry !== "usage") {
+        await check(entry, () => preset(entry, "30d").click(), "30d", -29);
+        if (entry === "tools") {
+          await check("tools", () => page.locator("#tools-previous").click(), null, -59, -30);
+          await check("sessions", nav("sessions"), null, -59, -30);
+        } else await check("sessions", nav("sessions"), "30d", -29);
+        assert.ok(requests.every(url => url.pathname !== "/api/v1/usage"), `${entry} entry loaded usage`);
+        await page.close();
+        continue;
+      }
+      await check("usage", () => preset("usage", "90d").click(), "90d", -89);
+      await check("sessions", nav("sessions"), "90d", -89);
+      const sessionDevice = page.locator("#session-device");
+      const device = await sessionDevice.locator("option").filter({ hasText: "Mac mini" }).getAttribute("value");
+      await check("sessions", () => sessionDevice.selectOption(device), "90d", -89, 0, device);
+      await check("tools", nav("tools"), "90d", -89);
+      await check("tasks", nav("tasks"), "90d", -89);
+      await custom("tasks").click();
+      await page.locator("#tasks-date-start").fill(day(-15));
+      await page.locator("#tasks-date-end").fill(day(-9));
+      await check("tasks", () => page.locator("#tasks-custom-dates button").click(), null, -15, -9);
+      await check("usage", nav("usage"), null, -15, -9);
+      await check("tools", nav("tools"), null, -15, -9);
+      await check("sessions", nav("sessions"), null, -15, -9, device);
+      assert.equal(await sessionDevice.inputValue(), device);
+      await check("sessions", () => page.locator("#session-date-previous").click(), null, -22, -16, device);
+      await check("tasks", nav("tasks"), null, -22, -16);
+      await check("tasks", () => preset("tasks", "30d").click(), "30d", -29);
+      await check("sessions", nav("sessions"), "30d", -29, 0, device);
+      await page.close();
+    }
+  } finally {
+    await context.close();
+  }
+}
+
+async function checkHeader(page, language, width) {
+  const layout = await page.evaluate(() => {
+    // Include the HTTPS-only action in the local HTTP fixture.
+    const qr = document.getElementById("phone-qr");
+    const hidden = qr.hidden;
+    qr.hidden = false;
+    const bar = document.querySelector(".topbar-inner").getBoundingClientRect();
+    const items = document.querySelectorAll(".topbar .brand, #nav a, .topbar-actions .button");
+    const boxes = Array.from(items, item => item.getBoundingClientRect()).filter(box => box.width);
+    qr.hidden = hidden;
+    const rows = new Map();
+    for (const box of boxes) {
+      const y = Math.round(box.top + box.height / 2);
+      if (!rows.has(y)) rows.set(y, []);
+      rows.get(y).push(box);
+    }
+    const lines = Array.from(rows.values());
+    return {
+      fits: lines.every(line => line.every((box, i) => box.left >= bar.left - 1 && box.right <= bar.right + 1 &&
+        (!i || box.left >= line[i - 1].right - 1))),
+      counts: lines.map(line => line.length)
+    };
+  });
+  const name = `Header in ${language} at ${width}px`;
+  assert.ok(layout.fits, name + " has overlapping or overflowing controls");
+  if (width <= 390) assert.deepEqual(layout.counts, [3, 4, 4], name);
+  else if (width === 929 && language === "en") assert.deepEqual(layout.counts, [4, 8], name);
+  else assert.deepEqual(layout.counts, [12], name);
 }
 
 async function checkCacheRing(page, cache) {
@@ -234,9 +481,10 @@ async function checkHourlyCharts(page, output) {
     await page.locator("#language").selectOption(language);
     await page.locator("#language").press("Escape");
     await page.getByRole("img", { name: language === "en" ? "Hourly tokens" : "每小时 Token" }).waitFor();
-    for (const width of [320, 390, 929, 1280, 2560]) {
+    for (const width of [320, 390, 929, 1182, 1280, 2560]) {
       await page.setViewportSize({ width, height: width === 2560 ? 1440 : 900 });
       await checkLayout(page, "Hourly usage " + width);
+      await checkHeader(page, language, width);
       for (const plot of [chart, page.locator("#cost-chart")]) {
         const ticks = await plot.locator("text:visible").evaluateAll(labels =>
           labels.map(label => ({ label: label.textContent, ...label.getBoundingClientRect().toJSON() })));
@@ -256,6 +504,124 @@ async function checkHourlyCharts(page, output) {
 
 async function capture(page, output, name) {
   if (output) await page.screenshot({ path: path.join(output, name + ".png"), animations: "disabled" });
+}
+
+async function checkToolsEvidence(page, output) {
+  const toolsUrl = new URL("/api/v1/tools?preset=90d", page.url());
+  const response = await page.request.get(toolsUrl.href);
+  assert.ok(response.ok(), "Tools API must accept the 90-day preset");
+  const report = await response.json();
+  const date = new Date(report.range.to);
+  date.setUTCDate(date.getUTCDate() - 10);
+  const day = date.toISOString().slice(0, 10);
+  const sessionsUrl = new URL(`/api/v1/usage/sessions?from=${day}&to=${day}&cache=counts`, page.url());
+  const { sessions } = await (await page.request.get(sessionsUrl.href)).json();
+  const evidence = sessions.find(({ agentId }) => agentId === "codex");
+  assert.ok(evidence, "The fixture needs older evidence outside the default 7 days");
+  const { deviceId, agentId, id } = evidence;
+  const project = { id: "fixture-project", name: "Fixture project" };
+  const suggestion = {
+    actionKey: "large-tool-output:fixture", ruleId: "large-tool-output", targetName: "fixture",
+    priority: "P0", title: { zh: "夹具建议", en: "Fixture suggestion" },
+    sessionKeys: [id],
+  };
+  const ranks = {
+    mcpServers: [{ server: "fixture", calls: 3, errors: 0, retryCalls: 0, totalBytes: 36_000,
+      p90Bytes: 12_000, top5Share: 1, sessions: 1, tools: [] }],
+    skills: [
+      { name: "Measured", explicitCalls: 1, inferredCalls: 0, assocRequests: 1, assocTokens: 0, sessions: 1 },
+      { name: "Unknown", explicitCalls: 1, inferredCalls: 0, assocRequests: null, assocTokens: null, sessions: 1 },
+    ],
+    builtins: [],
+  };
+  const routeTools = /\/api\/v1\/tools\?/;
+  await page.route(routeTools, async route => {
+    const { searchParams } = new URL(route.request().url());
+    const qualified = searchParams.get("device") === deviceId &&
+      searchParams.get("agent") === agentId;
+    const diagnosed = searchParams.get("diagnose") === "1";
+    await route.fulfill({ json: {
+      ...report, range: { ...report.range, preset: searchParams.get("preset") },
+      diagnosed,
+      filters: { ...report.filters, projects: [project] },
+      summary: { ...report.summary, totalToolCalls: 3, mcpServers: 1, skills: 2 },
+      recommendations: diagnosed ? { top: [
+        { ...suggestion, sessionKeys: qualified ? suggestion.sessionKeys : [] },
+        { ...suggestion, actionKey: "missing-evidence:fixture", sessionKeys: [] },
+      ], additional: [], dismissed: [] } : null,
+      rankings: ranks,
+    } });
+  });
+  try {
+    await page.locator('#nav a[href="#tools"]').click();
+    await page.locator("#tools-rankings tbody tr").waitFor();
+    assert.equal(await page.locator("#tools-summary div").first().locator("b").textContent(), "3");
+    assert.equal(await page.locator("[data-rec-session]").count(), 0);
+    const preset = page.locator('[data-tool-preset="90d"]');
+    const pending = page.waitForRequest(request => new URL(request.url()).searchParams.get("preset") === "90d");
+    await preset.click();
+    await pending;
+    await page.locator('[data-tool-preset="90d"][aria-pressed=true]').waitFor();
+    await page.locator('[data-rank-tab="skills"]').click();
+    const measured = page.locator("#tools-rankings tr").filter({ hasText: "Measured" });
+    const unknown = page.locator("#tools-rankings tr").filter({ hasText: "Unknown" });
+    assert.deepEqual((await measured.locator("td").allTextContents()).slice(3, 5), ["1", "0"]);
+    assert.deepEqual((await unknown.locator("td").allTextContents()).slice(3, 5), ["—", "—"]);
+    await page.locator("#tools-device").selectOption(deviceId);
+    await page.locator(`[data-tool-agent="${agentId}"]`).click();
+    await page.locator("#tools-diagnose").click();
+    await page.locator("[data-diag-group].is-hit").first().click();
+    const open = page.locator("[data-rec-session]");
+    await open.waitFor();
+    for (const [language, label] of [["en", "Last 90 days"], ["zh-CN", "最近 90 天"]]) {
+      if (language === "zh-CN") {
+        await page.locator("#appearance summary").click();
+        await page.locator("#language").selectOption(language);
+        await page.locator("#language").press("Escape");
+      }
+      assert.equal(await preset.textContent(), label);
+      assert.equal(await page.title(), "账房猫");
+      for (const width of [320, 1280, 2560]) {
+        await page.setViewportSize({ width, height: width === 2560 ? 1440 : 900 });
+        await checkLayout(page, `Tools in ${language} at ${width}`);
+        if (width > 320) await capture(page, output, `tools-${language}-${width}`);
+      }
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.locator("#appearance summary").click();
+    await page.locator("#language").selectOption("en");
+    await page.locator("#language").press("Escape");
+
+    const detailPending = page.waitForResponse(response => new URL(response.url()).searchParams.get("id") === id);
+    await open.click();
+    const detail = await detailPending;
+    assert.ok(detail.ok(), "The recommendation must open the exact evidence");
+    const query = new URL(detail.url()).searchParams;
+    assert.deepEqual([query.get("from"), query.get("to"), query.get("device"), query.get("agent")],
+      [report.range.from, report.range.to, deviceId, agentId]);
+    assert.equal(await page.locator("#session-device").inputValue(), deviceId);
+    assert.equal(await page.locator('#sessions [data-session-control="agent"]').inputValue(), agentId);
+    assert.deepEqual(await page.locator("#sessions [data-session-id]").evaluateAll(rows =>
+      rows.map(row => [row.dataset.sessionId, row.getAttribute("aria-current")])), [[id, "true"]]);
+    for (const width of [320, 1280, 2560]) {
+      await page.setViewportSize({ width, height: width === 2560 ? 1440 : 900 });
+      await checkLayout(page, `Evidence sessions at ${width}`);
+      if (width > 320) await capture(page, output, `tools-evidence-${width}`);
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.locator("#session-evidence a").click();
+    await page.waitForFunction(() => document.activeElement?.matches("[data-rec-session]"));
+    assert.equal(await page.locator('[data-tool-preset="90d"]').getAttribute("aria-pressed"), "true");
+    assert.equal(await page.locator("#tools-device").inputValue(), deviceId);
+    assert.equal(await page.locator(`[data-tool-agent="${agentId}"]`).getAttribute("aria-pressed"), "true");
+    await page.locator('#nav a[href="#sessions"]').click();
+    await page.locator('#sessions [data-session-preset="90d"][aria-pressed=true]').waitFor();
+    await page.locator("#sessions .session-row").first().waitFor();
+    assert.equal(await page.locator("#session-evidence").isHidden(), true);
+    assert.ok(await page.locator("#sessions .session-row").count() > 1);
+  } finally {
+    await page.unroute(routeTools);
+  }
 }
 
 async function checkPriceReview(page, output) {
@@ -432,7 +798,7 @@ async function exercise(browser, endpoint, { output, og } = {}) {
     const beforePreview = await totals.innerText();
     const nav = page.locator("#nav a");
     assert.deepEqual(await nav.evaluateAll(links => links.map(a => a.hash)),
-      ["#usage", "#sessions", "#prices", "#sources", "#settings", "#mobile"]);
+      ["#usage", "#sessions", "#tools", "#tasks", "#prices", "#sources", "#settings", "#mobile"]);
     const positions = () => nav.evaluateAll(links => links.map(a => Math.round(a.getBoundingClientRect().x)));
     const before = await positions();
     await page.locator('#nav [href="#mobile"]').click();
@@ -465,9 +831,10 @@ async function exercise(browser, endpoint, { output, og } = {}) {
     assert.equal(await totals.innerText(), beforePreview);
     assert.equal(await checkedSort(), "cost");
     assert.equal(await page.locator('#sessions [data-session-preset="7d"]').getAttribute("aria-pressed"), "true");
+    await checkToolsEvidence(page, output);
     await page.locator('#nav [href="#usage"]').click();
+    await page.locator('[data-preset="90d"][aria-pressed=true]').waitFor();
     await cacheRow.waitFor();
-    assert.equal(await page.locator('[data-preset="today"]').getAttribute("aria-pressed"), "true");
     await page.locator('[data-preset="30d"]').click();
     await page.locator('[data-ready="dashboard"] [data-preset="30d"][aria-pressed="true"]').waitFor();
     await checkUsageCharts(page, 300);
@@ -483,6 +850,27 @@ async function exercise(browser, endpoint, { output, og } = {}) {
       await page.screenshot({ path: og, animations: "disabled" });
       await page.setViewportSize(viewport);
     }
+    await page.locator('#nav a[href="#tasks"]').click();
+    await page.locator('#tasks[data-ready="tasks"]').waitFor();
+    await page.locator("#tasks-chart .tasks-row").first().waitFor();
+    assert.ok(await page.locator("#tasks-chart .tasks-row").count() >= 2);
+    for (const width of [320, 1280, 2560]) {
+      await page.setViewportSize({ width, height: width === 2560 ? 1440 : 900 });
+      await checkLayout(page, "Tasks at " + width);
+      await capture(page, output, "tasks-" + width);
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.locator('[data-task-mode="panel"]').click();
+    await page.locator("#tasks-panel .tasks-table tbody tr").first().waitFor();
+    await capture(page, output, "tasks-panel");
+    await page.locator('[data-task-mode="explore"]').click();
+    await page.locator("#tasks-explore .tasks-project-item").nth(1).click();
+    await page.locator("#tasks-explore .tasks-session").first().waitFor();
+    await checkLayout(page, "Tasks explore");
+    await capture(page, output, "tasks-explore");
+    await page.setViewportSize({ width: 320, height: 900 });
+    await checkLayout(page, "Narrow tasks explore");
+    await page.setViewportSize({ width: 1280, height: 900 });
     await page.locator('#nav a[href="#prices"]').click();
     await page.locator('[data-ready="prices"] #price-rows tr').first().waitFor();
     assert.equal(await page.title(), "账房猫");
@@ -528,8 +916,107 @@ async function exercise(browser, endpoint, { output, og } = {}) {
   }
 }
 
+async function readmeToolsFixture(page, base) {
+  const { buildRankings, buildRecommendations } = require("../../lib/tool-advisor.js");
+  const get = async (resource) => {
+    const response = await page.request.get(base + "/api/v1/" + resource);
+    assert.ok(response.ok(), "Could not read isolated dashboard fixture");
+    return response.json();
+  };
+  const report = await get("tools?preset=7d");
+  const { from, to } = report.range;
+  // Attach evidence to sessions in the isolated ledger so View sessions can resolve them.
+  const { sessions } = await get(`usage/sessions?from=${from}&to=${to}`);
+  const codex = sessions.filter(s => s.agentId === "codex").slice(0, 18);
+  const claudeDevice = sessions.find(s => s.agentId === "claude")?.deviceId;
+  const claude = sessions.filter(s => s.agentId === "claude" && s.deviceId === claudeDevice).slice(0, 18);
+  assert.equal(codex.length + claude.length, 36);
+  const ledgerSessions = [...codex, ...claude];
+  const callRows = [];
+  const skillEvents = [];
+  function addCalls(targets, kind, server, name, sizes, extra = {}) {
+    for (const session of targets) {
+      callRows.push({
+        kind, server, name: server ? `${server}/${name}` : name,
+        sessionKey: session.id, source: session.agentId, deviceId: session.deviceId,
+        calls: sizes.length, resultBytes: sizes.reduce((total, size) => total + size, 0),
+        sizes: { s: sizes, top5: [...sizes].sort((a, b) => b - a).slice(0, 5) }, ...extra,
+      });
+    }
+  }
+
+  addCalls(codex.slice(0, 5), "mcp", "playwright", "browser_snapshot", [3_600, 6_300, 42_500]);
+  addCalls(codex.slice(5, 12), "mcp", "playwright", "browser_snapshot", [3_600, 6_300]);
+  addCalls(codex.slice(0, 8), "mcp", "playwright", "browser_console_messages", [1_200, 11_500]);
+  addCalls(codex.slice(0, 12), "mcp", "playwright", "browser_navigate", [450, 760]);
+  addCalls(codex.slice(12, 13), "mcp", "github", "search_code", [400, 400, 400, 400, 400], { errors: 5, retryCalls: 4 });
+  addCalls(codex.slice(13), "mcp", "github", "search_code", [650, 1_100]);
+  const workflowSessions = claude.slice(0, 4);
+  addCalls(workflowSessions, "mcp", "github", "list_issues", [1_100, 2_200]);
+  addCalls(workflowSessions, "builtin", null, "Read", [1_600, 2_400]);
+  addCalls(workflowSessions, "builtin", null, "Write", [300]);
+  addCalls(claude.slice(4, 12), "mcp", "context7", "query-docs", [1_600, 2_350]);
+  addCalls(claude.slice(12), "mcp", "filesystem", "list_directory", [570, 880]);
+  addCalls(codex.slice(0, 9), "skill", null, "playwright", [320, 320], { assocRequests: 4, assocInput: 17_600 });
+  addCalls(claude.slice(4, 10), "skill", null, "pdf", [320], { assocRequests: 3, assocInput: 12_300 });
+  addCalls(claude.slice(10, 15), "skill", null, "docx", [320], { assocRequests: 2, assocInput: 9_200 });
+  addCalls(codex.slice(12, 16), "skill", null, "imagegen", [320], { assocRequests: 3, assocInput: 8_400 });
+  for (const session of claude.slice(15)) {
+    skillEvents.push({ name: "xlsx", inferred: true, count: 1, sessionKey: session.id, source: session.agentId });
+  }
+
+  const rankings = buildRankings(callRows, skillEvents);
+  const toolSessions = workflowSessions.map(s => ({
+    key: s.id, source: s.agentId, deviceId: s.deviceId, lastAt: s.lastActive,
+    workflowSig: "demo|builtin:Read>builtin:Write>mcp:github/list_issues",
+  }));
+  const recommendations = buildRecommendations({
+    toolSessions, callRows, skillEvents, rankings, ledgerSessions, taskMeta: new Map(), actions: new Map(),
+  });
+  assert.deepEqual(recommendations.top.map(item => item.ruleId), ["large-tool-output", "failure-retries", "extract-skill"]);
+  return {
+    range: report.range,
+    filters: { ...report.filters, agents: report.filters.agents.filter(a => a.id === "codex" || a.id === "claude") },
+    coverage: { analyzedSessions: ledgerSessions.length, ledgerSessions: ledgerSessions.length },
+    summary: {
+      totalToolCalls: callRows.reduce((total, row) => total + row.calls, 0),
+      totalBytes: callRows.reduce((total, row) => total + row.resultBytes, 0),
+      mcpServers: rankings.mcpServers.length, skills: rankings.skills.length,
+    },
+    rankings, recommendations, impacts: [],
+  };
+}
+
+async function readmeToolsScreens(page, report, output, file) {
+  await page.route("**/api/v1/tools?*", route => {
+    const diagnosed = new URL(route.request().url()).searchParams.get("diagnose") === "1";
+    return route.fulfill({ json: { ...report, diagnosed, recommendations: diagnosed ? report.recommendations : null } });
+  });
+  await page.evaluate(() => { document.documentElement.style.removeProperty("zoom"); });
+  await page.locator('#nav [href="#tools"]').click();
+  await page.locator('[data-expand-server="playwright"]').click();
+  await page.locator('[data-expand-server="github"]').click();
+  await page.locator(".tools-subrow").last().waitFor();
+
+  const rankings = page.locator("#tools-rankings");
+  const take = async (name) => {
+    await page.evaluate(() => document.fonts.ready);
+    const height = await rankings.evaluate(el => Math.ceil(el.getBoundingClientRect().bottom + window.scrollY + 24));
+    await page.setViewportSize({ width: 1280, height });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await capture(page, output, file(name));
+  };
+  await take("tools-mcp");
+  await page.locator('[data-rank-tab="skills"]').click();
+  await page.locator("#tools-diagnose").click();
+  await page.locator('[data-diag-group="mcp"]').click();
+  await page.locator("#tools-recs .tools-card").last().waitFor();
+  await take("tools-skills");
+}
+
 async function readmeScreens(browser, endpoint, output) {
   fs.mkdirSync(output, { recursive: true });
+  let tools;
   for (const locale of ["en-US", "zh-CN"]) {
     const file = name => name + (locale === "zh-CN" ? ".zh" : "");
     const desktop = await contextFor(browser, endpoint, { locale, viewport: { width: 1280, height: 1054 } });
@@ -542,6 +1029,18 @@ async function readmeScreens(browser, endpoint, output) {
       // Preserve the published image dimensions while including the cache chart.
       await page.evaluate(() => { document.documentElement.style.zoom = "0.865"; });
       await capture(page, output, file("usage"));
+      await page.locator('#nav a[href="#tasks"]').click();
+      await page.locator('#tasks[data-ready="tasks"]').waitFor();
+      await page.locator("#tasks-chart .tasks-row").first().waitFor();
+      await capture(page, output, file("tasks"));
+      await page.locator('[data-task-mode="explore"]').click();
+      await page.locator("#tasks-device").selectOption({ label: "MacBook Air" });
+      await page.waitForFunction(() => document.querySelector("#tasks-explore .tasks-project-item"));
+      await page.locator("#tasks-explore .tasks-project-item").nth(1).click();
+      await page.locator("#tasks-explore .tasks-session").first().waitFor();
+      await capture(page, output, file("task-sessions"));
+      tools ??= await readmeToolsFixture(page, endpoint.base);
+      await readmeToolsScreens(page, tools, output, file);
       const mobile = await phone.newPage();
       await mobile.goto(endpoint.base);
       await mobile.locator('[data-ready="mobile"]').waitFor();
@@ -553,6 +1052,7 @@ async function readmeScreens(browser, endpoint, output) {
       await mobile.locator(".session-detail .cache-summary summary").tap();
       await capture(mobile, output, file("usage-details"));
       await mobile.locator('[data-session-command="back"]').tap();
+      await mobile.locator('[data-action="overview"]').tap();
       await mobile.locator('[data-action="period"][data-value="7d"]').tap();
       await mobile.locator('[data-action="ambient"]').tap();
       await mobile.setViewportSize({ width: 844, height: 390 });
@@ -571,10 +1071,14 @@ async function runDemo({ output, og, readme } = {}) {
     if (output) fs.mkdirSync(output, { recursive: true });
     if (og) fs.mkdirSync(path.dirname(path.resolve(og)), { recursive: true });
     await withFixture(project, { demo: true }, async endpoint => {
+      await checkStartup(browser, endpoint);
+      await checkOrcaSessions(browser, endpoint);
+      await checkLinkedDesktopDates(browser, endpoint);
+      await checkReportDates(browser, endpoint);
       if (readme) await readmeScreens(browser, endpoint, readme);
       await exercise(browser, endpoint, { output, og });
     });
-    console.log("Dashboard smoke passed: login, usage, prices, source scans, API tokens, mobile usage, always-on display, offline launch and reconnect.");
+    console.log("Dashboard smoke passed: login, usage, linked desktop dates, tools, prices, source scans, API tokens, mobile usage, always-on display, offline launch and reconnect.");
   } finally {
     await browser.close();
   }

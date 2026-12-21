@@ -91,6 +91,11 @@
   max-width: 36rem;
   grid-template-columns: auto 1fr 1fr 1.25fr;
 }
+.session-filters:has([data-session-control="entryPoint"]) {
+  flex-basis: 36rem;
+  max-width: 44rem;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 12rem);
+}
 #session-facets { display: contents; }
 :is(.session-filters, .session-sort) > .session-icon {
   width: 1.125rem;
@@ -209,6 +214,18 @@
 .session-rows li + li { border-top: 1px solid var(--subtle-line, var(--line)); }
 .session-row-name { overflow-wrap: anywhere; }
 .session-row-values { text-align: end; white-space: nowrap; }
+.session-entry-badge {
+  display: inline-block;
+  margin-inline-end: .15rem;
+  padding-inline: .35rem;
+  border: 1px solid var(--line);
+  border-radius: .3rem;
+  background: var(--surface-alt);
+  color: var(--text);
+  font-size: var(--font-caption);
+  font-weight: 650;
+  white-space: nowrap;
+}
 .session-row-values strong { color: var(--metric-cost); }
 .session-row :is(small, .session-icon) { color: var(--muted); }
 .session-row small { display: block; font-size: var(--font-caption); }
@@ -397,7 +414,7 @@
 .session-share { color: var(--muted); font-size: var(--font-caption); }
 .session-timeline rect { fill: var(--part-color); }
 .session-color-0 { --part-color: var(--metric-token); }
-.session-color-1 { --part-color: #6492bc; }
+.session-color-1 { --part-color: #32a383; }
 .session-color-2 { --part-color: #b58048; }
 .session-color-3 { --part-color: #9788bf; }
 .session-color-4 { --part-color: #b6707a; }
@@ -497,6 +514,12 @@
   .session-toolbar > * { flex: 1 1 100%; }
   .session-sort span { padding-inline: .1rem; }
   .session-filters { grid-template-columns: auto repeat(3, minmax(0, 1fr)); }
+  .session-filters:has([data-session-control="entryPoint"]) {
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.25fr);
+  }
+  .session-filters:has([data-session-control="entryPoint"]) #session-facets > :nth-child(2) {
+    grid-column: 2;
+  }
   .session-filter select { padding-inline: .3rem 1.1rem; }
   .session-filter .session-icon { right: .15rem; width: .85rem; }
 }

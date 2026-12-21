@@ -6,29 +6,29 @@
   --font-caption: .75rem;
   --font-body: .875rem;
   --font-control: .875rem;
-  --canvas: #f2f5f2;
+  --canvas: #f4f7fa;
   --brand-icon: url("favicon.svg");
   --surface: #fff;
-  --soft: #e9f1ed;
-  --surface-alt: #f7f9f7;
-  --strong-line: #92ab9f;
+  --soft: #ddf3ec;
+  --surface-alt: #f5f8fc;
+  --strong-line: #91a8ba;
   --on-accent: #fff;
   --toast-fg: #fff;
-  --toast-bg: #172a24;
-  --line: #d5e0da;
-  --text: #172a24;
-  --muted: #53675e;
+  --toast-bg: #192c3c;
+  --line: #d9e3eb;
+  --text: #192c3c;
+  --muted: #526579;
   --accent: #0a6147;
   --accent-hover: #074e39;
   --danger: #942e26;
   --warning: #805414;
   --warning-bg: #fff5e3;
-  --metric-cost: #ac5033;
-  --metric-cost-fill: #f2dbcd;
-  --metric-token: #267a63;
-  --metric-token-fill: #8bbfab;
-  --chart-grid: #e2eae5;
-  --chart-guide: #a1b5ab;
+  --metric-cost: #b54e25;
+  --metric-cost-fill: #fbe1cd;
+  --metric-token: #2864ac;
+  --metric-token-fill: #89b7e8;
+  --chart-grid: #e3eaf1;
+  --chart-guide: #93a8b9;
   --radius: .8rem;
   --edge: clamp(1rem, 4vw, 3.5rem);
 }
@@ -202,26 +202,26 @@ input[type="search"] { padding-left: .75rem; }
 
 :root[data-theme="dark"] {
   --brand-icon: url("favicon-dark.svg");
-  --canvas: #101c18;
-  --surface: #172824;
-  --surface-alt: #1c2d28;
-  --soft: #233b32;
-  --line: #344940;
-  --strong-line: #688878;
-  --text: #e8f0eb;
-  --muted: #a1b7ac;
-  --accent: #83d3b0;
-  --accent-hover: #a6e5c8;
+  --canvas: #101b26;
+  --surface: #182736;
+  --surface-alt: #1d3042;
+  --soft: #1b413e;
+  --line: #324659;
+  --strong-line: #66839a;
+  --text: #e9f1f9;
+  --muted: #adbed0;
+  --accent: #79dfbd;
+  --accent-hover: #a6eed6;
   --on-accent: #152820;
   --danger: #ffaaa0;
   --warning: #f2c680;
   --warning-bg: #38291c;
-  --metric-cost: #f1a685;
-  --metric-cost-fill: #674732;
-  --metric-token: #83d3b0;
-  --metric-token-fill: #477862;
-  --chart-grid: #344940;
-  --chart-guide: #739488;
+  --metric-cost: #ffb485;
+  --metric-cost-fill: #614234;
+  --metric-token: #92c6ff;
+  --metric-token-fill: #487fb7;
+  --chart-grid: #324659;
+  --chart-guide: #728da4;
 }
 
 .topbar-actions { display: flex; align-items: center; margin-inline-start: auto; }

@@ -33,8 +33,21 @@ open matching sessions. When a session switches models, each model gets its own 
 
 ## Session analysis
 
-Open **Sessions** in the desktop navigation. Its date and device filters are independent of **Usage**.
-On a phone, tap **View sessions** in **Overview** or open **Details → Sessions**.
+On desktop, **Usage**, **Sessions**, **Tools & skills** and **Task analysis** share a date range.
+Choose **Last 90 days**, apply custom dates or step to another period on any page and the
+other three follow. Reloading or opening a new tab starts on **Last 7 days**. Each page keeps
+its own device, agent and model filters.
+
+On desktop, open **Usage** and select an entry such as **Orca · Codex** under
+**Tokens by agent** to see matching sessions. You can also filter by entry point in
+**Sessions**. The breakdown appears when the selected dates and devices include Orca
+sessions. **Other or unknown** includes older usage without entry point data.
+See [Orca attribution](sources.md#orca-entry-point-on-macos).
+
+On a phone, tap **Sessions** in the bottom bar to see today, the last 24 hours, or the last
+7, 30, or 90 days. Changing this range leaves the overview range unchanged.
+Tap **View sessions** in **Overview** to start with the current overview range.
+Long lists appear in batches as you scroll. Totals and sorting include all matching sessions.
 Use the filters to choose a device, agent, or model. On a phone, tap the device filter to open
 the device picker. Choose **Recent activity**, **Highest cost**, or **Most tokens** in the sort controls.
 With the sort control focused, use the arrow keys to switch options. Select a session to see its details
@@ -71,6 +84,55 @@ file paths stay on the collector. Older or oversized snapshots may omit sessions
 Update the collector, allow time for backfill, then sync again. For local session details, the
 dashboard can also read matching logs within a size limit for a timeline and category estimates.
 
+## Tools and skills
+
+Administrators can open **Tools & skills** (`#tools`) on desktop or tap **Tools** in the
+bottom bar on a phone. Desktop uses the shared date range. Choose today,
+yesterday, the last 7, 30 or 90 days, or a custom range of up to 90 days including both dates.
+The arrows move by the length of the selected period. On a phone, choose the last 7, 30 or 90 days.
+Both views support device and agent filters and exclude hidden devices.
+
+On a phone, tap a row to expand its metrics. Under an MCP server, tap a tool for its
+individual results. If coverage is incomplete, tap the session count to check for missing
+local or remote logs. Diagnostics and optimization impact are available on desktop only.
+
+- **Usage breakdown**: shown first on the page, switching between **MCP**, **Skills**, and **Built-in**. MCP servers expand to show individual tools with call counts, errors, retries, byte totals, P90 size, and top-5 share. Skills combine explicit and inferred calls. Associated request tokens overlap across tools and are not summed into ledger totals.
+- **Run diagnostics**: runs local rule checks on demand when clicked, showing hit counts and highest priority across four categories (**MCP efficiency**, **Cache & context**, **Extract to Skills**, and **Model tiering**). Click a hit category to expand its cards with color-coded High / Medium / Low priority badges. View sessions opens matching ledger sessions in the selected range; items can be marked tried or permanently dismissed (recoverable under **Dismissed**), and older resolved findings are not resurfaced when recent sessions are clean.
+- **Optimization impact**: appears once at least one item is marked tried, comparing similar sessions in the 30 days before and after each marker. Missing evidence for the target keeps the result at **Collecting**. Old markers remain available to inspect or reset. These comparisons do not expand the date range of the rankings.
+
+Readable Claude Code, Codex and ZCode records can restore local tool statistics. Kimi, DSH, WorkBuddy, Qoder and pi require matched call and result records. Other sources with independent Skill events can still appear in the Skills list. A dash means token attribution is unavailable. Usage totals cannot reconstruct deleted records that were never collected.
+
+The page reports missing local logs and remote sessions without tool details separately. Coverage includes verifiable ZCode sessions with zero completed calls. Calls without matching ledger sessions still contribute to rankings but have no session link. Codex wrappers and nested tools count as distinct calls when separately recorded. Their output bytes may overlap.
+
+Remote senders can [opt in to SSH tool statistics](ledger.md#sharing-tool-statistics) and push again. No prompts, command arguments, full paths, or tool payloads are stored.
+
+## Task analysis
+
+**Task analysis** in the desktop navigation shows what you did with AI by date, device and agent.
+It follows the shared date range. On this page and **Tools & skills**, **Data as of** shows the selected device’s
+latest sync, or the latest sync among visible devices when all are selected.
+
+The sign-in page and anonymous guests see only project count, main session count,
+and session counts, tokens and shares by task category. Project names, rankings, session titles,
+rounds and row-level records appear only after an administrator signs in.
+
+Administrators can switch between **Task distribution**, **Project board** and **Projects & sessions**.
+Task distribution shows a ring chart by category with session counts or tokens. Project board
+compares project shares by sessions and tokens in two pies, grouping the long tail into
+**Other projects**. Its ranking table sorts by sessions, rounds or tokens; select a slice or project
+to open Projects & sessions. Projects & sessions lists project names, kinds and session counts on the
+left, and the selected project's session titles, device, agent, time, task category, rounds and tokens
+on the right. **Hide titles** masks session titles. Manual category changes persist and override the
+keyword rules. **Project settings** renames a project or merges it into another.
+
+Remote devices use anonymous numbers by default. The sender can
+[share names with a trusted SSH destination](ledger.md#project-names-and-session-titles-on-another-computer).
+Sessions without a trusted standalone title keep their short number. Full paths, prompts and replies stay local.
+**Missing log** includes tokens for sessions without task metadata. These tokens still count toward
+usage, but the sessions cannot be assigned to tasks or counted as main sessions. A missing title alone
+does not put a session in this group. Qoder records requests only, so its tokens are shown as not provided. Signing out
+or losing the session clears the page immediately.
+
 ## Mobile dashboard
 
 1. Sign in at the [configured HTTPS URL](dashboard-deploy.md#configure-https) on your computer and
@@ -98,7 +160,7 @@ desktop controls. Change the language or theme or sign out from **More**.
 
 ### Read and refresh usage
 
-**Overview**, **Details** and **Always on** share the selected date range
+**Overview**, **Details** and **Display** share the selected date range
 and visible-device filter. The first visit defaults to **Today** and later
 visits restore the saved range. Hidden devices are excluded from totals.
 
@@ -114,14 +176,15 @@ a device reported no usage. Older snapshots may lack hourly agent and model
 breakdowns. Switch to a calendar range or [update paired devices and the dashboard](ledger.md#peer-snapshots).
 
 Tap the ranking heading to switch between agents and models. In **Details**,
-group by model, agent or device to see token shares, or switch to **Cache** or **Sessions**.
+group by model, agent or device to see token shares, or switch to **Cache**.
 Tap a model or device row to see its sessions. Tap an agent row or ring
 segment to see each model's tokens and estimated USD. Tap it again or change
 the device, range or grouping to clear the selection. An asterisk (`*`) marks
 an estimate based on partial ledger costs, a dash (`—`) marks an unknown cost,
 and `$0.00` marks a known zero. Tap a trend point or bar to see tokens and cost.
 
-In **Always on**, tap a total to change the chart, a device name to filter it,
+Select **7 days**, tap **Display** and turn your phone sideways to see the weekly trend.
+Tap a total to change the chart, a device name to filter it,
 or the exit icon to return. The view requests a screen wake lock while visible.
 If the browser or power settings block it, tap the retry notice. The system
 can still turn the screen off.

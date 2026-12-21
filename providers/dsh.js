@@ -5,6 +5,7 @@ const os = require("node:os");
 const path = require("node:path");
 const zlib = require("node:zlib");
 const { boundedLines } = require("../lib/ledger-json.js");
+const { pathError, sourceReadFlags } = require("../lib/source-paths.js");
 const { eventKey, fileProvider, originOf, reportIssue, walk } = require("./provider.js");
 
 const paths = ["~/.dsh/sessions", "~/.multica/dsh-sessions", "~/.dsh/storages/session_projcache/sessions"];
@@ -56,9 +57,11 @@ function frameBoundary(headerAt, size, base) {
 }
 
 function* compressedFrames(file, onInvalid) {
-  const fd = fs.openSync(file, "r");
+  const fd = fs.openSync(file, sourceReadFlags);
   try {
-    const { size } = fs.fstatSync(fd);
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile()) throw pathError();
+    const { size } = stat;
     const window = Buffer.allocUnsafe(64 * 1024);
     let windowStart = -1, windowEnd = -1;
     function inWindow(start, end) {

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <meta id="theme-color" name="theme-color" content="#f2f5f2">
+  <meta id="theme-color" name="theme-color" content="#f4f7fa">
   <meta property="og:title" content="Abacat">
   <meta property="og:description" content="A local dashboard for AI tool usage and estimated API costs.">
   <meta property="og:image" content="/og.png">
@@ -54,6 +54,11 @@
           <button id="setup-recheck" class="button primary" type="button" data-en="Check again">重新检查</button>
         </div>
       </div>
+    </section>
+    <!-- PUBLIC_TASKS_DATA -->
+    <section id="public-tasks" class="public-tasks" aria-labelledby="public-tasks-title" hidden>
+      <h2 id="public-tasks-title" data-en="Task distribution">任务分布</h2>
+      <div id="public-tasks-body"></div>
     </section>
 
     <noscript><p>Enable JavaScript to open Abacat. 请启用 JavaScript 后重新打开账房猫。</p></noscript>

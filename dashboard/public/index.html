@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
-  <meta id="theme-color" name="theme-color" content="#f2f5f2">
+  <meta id="theme-color" name="theme-color" content="#f4f7fa">
   <meta property="og:title" content="Abacat">
   <meta property="og:description" content="A local dashboard for AI tool usage and estimated API costs.">
   <meta property="og:image" content="/og.png">
@@ -17,8 +17,8 @@
   <!-- DASHBOARD_BOOT -->
 </head>
 <body>
-  <a class="skip-link" href="#main" data-en="Skip to content">跳到内容</a>
-  <header class="topbar">
+  <a class="skip-link" href="#main" data-en="Skip to content" hidden>跳到内容</a>
+  <header class="topbar" hidden>
     <div class="topbar-inner">
       <a class="brand" href="#usage" aria-label="账房猫用量" data-en-aria-label="Abacat usage">
         <span id="brand-name" data-en="Abacat">账房猫</span>
@@ -26,6 +26,8 @@
       <nav id="nav" aria-label="主导航" data-en-aria-label="Main navigation">
         <a href="#usage" data-en="Usage">用量</a>
         <a href="#sessions" data-en="Sessions">会话分析</a>
+        <a href="#tools" data-en="Tools & skills">工具与技能</a>
+        <a href="#tasks" data-en="Task analysis">任务分析</a>
         <a href="#prices" data-en="Prices">模型价格</a>
         <a href="#sources" data-en="Sources">数据源</a>
         <a href="#settings" data-en="Manage">管理</a>
@@ -53,6 +55,8 @@
     <section id="sessions" class="page" aria-labelledby="sessions-title" hidden>
       <h1 id="sessions-title" tabindex="-1" data-en="Session analysis">会话分析</h1>
     </section>
+    <section id="tools" class="page" aria-labelledby="tools-title" hidden></section>
+    <section id="tasks" class="page" aria-labelledby="tasks-title" hidden></section>
     <section id="prices" class="page" aria-labelledby="prices-title" hidden>
       <h1 id="prices-title" tabindex="-1" data-en="Prices">模型价格</h1>
     </section>

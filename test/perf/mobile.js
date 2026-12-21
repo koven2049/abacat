@@ -11,6 +11,7 @@ async function checkReload(page, action, view) {
 }
 
 async function checkMobile(browser, endpoint, capture, checkLayout, checkBrand) {
+  await checkMobileAnalysis(browser, endpoint, capture);
   await checkAndroid(browser, endpoint, checkLayout);
   await checkMidnight(browser, endpoint, checkLayout);
   await checkRecovery(browser, endpoint);
@@ -150,6 +151,7 @@ async function checkMobile(browser, endpoint, capture, checkLayout, checkBrand) 
     assert.ok(Math.abs(await sessionScroll() - listOffset) <= 2, "Returning restores the session list position");
     assert.equal(await page.locator(".session-row:focus").getAttribute("data-session-id"), distantId);
     await tap("period", "today");
+    await tap("details");
     await tap("detail-section", "tokens");
     await tap("group", "model");
     await tap("overview");
@@ -422,6 +424,109 @@ async function checkMobile(browser, endpoint, capture, checkLayout, checkBrand) 
     assert.equal(await page.title(), "账房猫");
     assert.doesNotMatch(await page.locator("body").innerText(), /MacBook|65\.04M|Codex/);
     assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+}
+
+async function checkMobileAnalysis(browser, endpoint, capture) {
+  const context = await contextFor(browser, endpoint, {
+    viewport: { width: 320, height: 640 }, isMobile: true, hasTouch: true, locale: "zh-CN",
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(8000);
+  const screen = page.locator(".mobile-screen");
+  const nav = screen.locator(".mobile-nav");
+  const tools = screen.locator(".details-tools");
+  const tap = (key, value) => screen.locator(`[data-action="${key}"]` +
+    (value ? `[data-value="${value}"]` : "")).tap();
+  const fits = async () => assert.ok(await screen.locator(".mobile-scroll, .mobile-header, .mobile-nav")
+    .evaluateAll(items => items.length === 3 && items.every(el => el.scrollWidth <= el.clientWidth + 1)));
+  const queries = [];
+  let fail = false;
+  try {
+    const row = { calls: 4, errors: 1, retryCalls: 1, totalBytes: 4096, p90Bytes: 512, sessions: 2, top5Share: 1 };
+    await page.route("**/api/v1/tools?*", async route => {
+      queries.push(Object.fromEntries(new URL(route.request().url()).searchParams));
+      if (fail) return route.fulfill({ status: 503, json: {} });
+      const response = await route.fetch();
+      const report = await response.json();
+      assert.ok(response.ok() && !("recommendations" in report) && !("impacts" in report));
+      report.rankings = {
+        mcpServers: [{ ...row, server: "playwright", tools: [{ ...row, name: "playwright/browser_snapshot" }] }],
+        skills: [{ name: "webapp-testing", totalCalls: 2, explicitCalls: 1, inferredCalls: 1,
+          sessions: 2, assocTokens: 14200, assocRequests: 3 },
+        { name: "pdf", totalCalls: 1, inferredCalls: 1, explicitCalls: 0, sessions: 1, assocTokens: null, assocRequests: null }],
+        builtins: [{ ...row, name: "Read", dupReads: 2 }],
+      };
+      await route.fulfill({ json: report });
+    });
+    await page.goto(endpoint.base);
+    await nav.waitFor();
+    assert.deepEqual(await nav.locator("button").allTextContents(), ["概览", "明细", "会话", "工具", "看板"]);
+    await tap("details");
+    assert.deepEqual(await screen.locator(".detail-toggle button").allTextContents(), ["Token 用量", "缓存"]);
+    await tap("session-list");
+    await screen.locator(".session-row").first().waitFor();
+    const range = page.waitForRequest(r => r.url().includes("/usage/sessions?"));
+    await tap("period", "90d");
+    const params = new URL((await range).url()).searchParams;
+    assert.equal(Date.parse(params.get("to")) - Date.parse(params.get("from")), 89 * 86_400_000);
+    const rows = screen.locator(".session-row");
+    const more = screen.locator('[data-session-command="more"]');
+    await more.waitFor();
+    const shown = await rows.count();
+    const summary = await screen.locator(".session-list-summary").innerText();
+    assert.ok(Number(summary.match(/[\d,]+/)[0].replaceAll(",", "")) > shown);
+    await fits();
+    await tap("devices");
+    assert.equal(await page.locator("dialog[open] .device-option small").count(), 0);
+    await page.keyboard.press("Escape");
+    await more.scrollIntoViewIfNeeded();
+    await rows.nth(shown).waitFor();
+    assert.equal(await screen.locator(".session-list-summary").innerText(), summary);
+    await rows.nth(shown).tap();
+    await screen.locator('[data-session-command="back"]').tap();
+    assert.equal(await rows.nth(shown).getAttribute("data-session-id"),
+      await screen.locator(".session-row:focus").getAttribute("data-session-id"));
+    await tap("overview");
+    assert.equal(await screen.locator('.date-tabs [aria-pressed="true"]').getAttribute("data-value"), "today");
+    assert.deepEqual(queries, []);
+    await tap("tools");
+    await tools.locator(".tool-row summary").first().tap();
+    await tools.getByText("browser_snapshot", { exact: true }).tap();
+    await tools.locator(".tool-children dl").waitFor();
+    assert.deepEqual(queries, [{ format: "mobile", preset: "30d" }]);
+    assert.doesNotMatch(await screen.innerText(), /诊断|优化建议|已尝试/);
+    await fits();
+    fail = true;
+    await tap("tool-refresh");
+    await tools.getByRole("alert").waitFor();
+    assert.equal(await tools.locator(".tool-row[open]").count(), 2);
+    fail = false;
+    await tools.getByRole("button", { name: "重试" }).tap();
+    await tools.getByRole("alert").waitFor({ state: "detached" });
+    assert.equal(await tools.locator(".tool-row[open]").count(), 2);
+    await tools.locator('[data-tool-tab="skills"]').tap();
+    assert.equal(await tools.locator(".rank-amount").last().innerText(), "—");
+    await tools.getByText("webapp-testing").tap();
+    assert.match(await tools.locator("dl").innerText(), /14,200/);
+    await capture(page, "mobile-skills");
+    await tap("tool-period", "90d");
+    await tools.locator(".tool-ranking").waitFor();
+    assert.equal(queries.at(-1).preset, "90d");
+    for (const key of ["agent", "device"]) {
+      const value = await tools.locator(`[data-tool-filter="${key}"] option`).nth(1).getAttribute("value");
+      await tools.locator(`[data-tool-filter="${key}"]`).selectOption(value);
+      await tools.locator(".tool-ranking").waitFor();
+      assert.equal(queries.at(-1)[key], value);
+    }
+    await page.setViewportSize({ width: 844, height: 390 });
+    await tools.locator('[data-tool-tab="builtins"]').tap();
+    await tools.getByText("Read", { exact: true }).tap();
+    await tools.getByText("重复读", { exact: true }).waitFor();
+    await fits();
+    assert.ok(queries.every(q => q.format === "mobile" && !("diagnose" in q)));
   } finally {
     await context.close();
   }

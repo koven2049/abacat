@@ -1,0 +1,110 @@
+.usage-heading { margin-bottom: .9rem; }
+.usage-heading h1 { font-size: clamp(1.65rem, 3vw, 2rem); }
+
+.date-stepper {
+  display: flex;
+  align-items: center;
+  gap: .3rem;
+  color: var(--muted);
+  font-size: .83rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.date-stepper .button { border-color: transparent; background: transparent; }
+.date-stepper .button:hover:not(:disabled) { border-color: var(--line); background: var(--surface); }
+.date-stepper > span { min-width: 9.75rem; text-align: center; }
+.date-stepper .button[aria-disabled="true"] { border-color: transparent; color: var(--muted); background: transparent; cursor: default; }
+
+.usage-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.date-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .15rem;
+  padding: .22rem;
+  border: 1px solid var(--line);
+  border-radius: .65rem;
+  background: var(--surface);
+}
+
+.date-presets .button {
+  min-height: 2.3rem;
+  padding-inline: .75rem;
+  border-color: transparent;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.date-presets .button:hover:not(:disabled) { border-color: transparent; color: var(--accent); }
+.date-presets .button:is([aria-pressed="true"], [aria-expanded="true"], [data-selected]) {
+  border-color: var(--line);
+  color: var(--accent);
+  background: var(--soft);
+}
+
+.date-presets .button:disabled { background: transparent; }
+
+.device-filter {
+  position: relative;
+  display: block;
+  width: min(100%, 15rem);
+  min-width: 0;
+}
+
+.device-filter::after { top: 50%; }
+
+.device-filter select {
+  display: block;
+  appearance: none;
+  width: 100%;
+  min-width: 0;
+  height: 2.85rem;
+  padding-inline: .8rem 1.9rem;
+  text-overflow: ellipsis;
+}
+
+.custom-dates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 12rem)) max-content;
+  align-items: end;
+  gap: .55rem .7rem;
+  margin-bottom: 1rem;
+  padding: .75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.custom-dates label { min-width: 0; color: var(--muted); }
+
+.custom-dates input { display: block; margin-top: .25rem; }
+.custom-dates .field-error { grid-column: 1 / -1; }
+
+.usage-as-of { margin-top: .2rem; font-size: .78rem; }
+
+@media (max-width: 53rem) {
+  .device-filter { width: min(100%, 12rem); }
+}
+
+@media (max-width: 34rem) {
+  .date-stepper { gap: .12rem; }
+  .date-stepper > span { min-width: 0; }
+  .date-presets {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .12rem;
+  }
+  .date-presets .button { min-height: 2.75rem; padding-inline: .2rem; font-size: .83rem; }
+  .device-filter { width: 100%; }
+  .custom-dates { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .custom-dates .button { grid-column: 1 / -1; justify-self: end; }
+  .usage-heading { align-items: start; flex-wrap: wrap; }
+}

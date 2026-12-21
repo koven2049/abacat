@@ -1,5 +1,5 @@
 const guest = document.documentElement.dataset.initialSession === "guest";
-if (guest && !["", "#usage", "#sessions", "#prices", "#mobile"].includes(location.hash)) {
+if (guest && !["", "#usage", "#sessions", "#tasks", "#prices", "#mobile"].includes(location.hash)) {
   history.replaceState(null, "", "#usage");
 }
 const management = !guest && ["#settings", "#sources"].includes(location.hash);
@@ -11,10 +11,12 @@ const mobile = mobileRoute();
 window.addEventListener("hashchange", () => {
   if (mobile !== mobileRoute()) location.reload();
 });
-const view = mobile ? "mobile" : management ? "manage-entry" : location.hash === "#prices" ? "prices" : "usage";
+const subView = !mobile && !management && (location.hash === "#tasks" ? "tasks" : !guest && location.hash === "#tools" ? "tools" : "");
+const view = mobile ? "mobile" : management ? "manage-entry" : location.hash === "#prices" ? "prices" : subView || "usage";
 const root = document.documentElement.dataset.assetPrefix;
 const stylesheet = document.createElement("link");
 stylesheet.rel = "stylesheet";
+stylesheet.setAttribute("blocking", "render");
 stylesheet.href = `${root}/${view}.css`;
 stylesheet.dataset.view = management ? "management" : view;
 const styleLoad = new Promise((resolve, reject) => {
@@ -22,19 +24,28 @@ const styleLoad = new Promise((resolve, reject) => {
   stylesheet.onerror = reject;
 });
 document.head.append(stylesheet);
-const direct = ["#mobile", "#sessions"].includes(location.hash);
+const direct = ["#mobile", "#sessions", "#tasks", "#tools"].includes(location.hash);
 const entry = location.hash === "#sources" ? "sources-entry"
+  : subView ? "shell"
   : { prices: "prices-entry", usage: direct ? "shell" : "app" }[view] ?? view;
 const entryLoad = import(`${root}/${entry}.js`);
 let language = /^zh\b/i.test(navigator.language) ? "zh-CN" : "en";
+let theme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 try {
   const saved = localStorage.getItem("aiusage.language");
   if (saved === "en" || saved === "zh-CN") language = saved;
+  const savedTheme = localStorage.getItem("aiusage.theme");
+  if (savedTheme === "light" || savedTheme === "dark") theme = savedTheme;
 } catch {}
 document.documentElement.lang = language;
+document.documentElement.dataset.theme = theme;
+document.querySelector('meta[name="color-scheme"]').content = theme;
 const discovered = new Set();
+// Keep the date selection with this dashboard, including its early requests.
+const dateFilter = { value: { preset: "7d" } };
 function prepare(hash, locale, filters) {
   const requests = new Map();
+  const range = new URLSearchParams(dateFilter.value);
   function start(path) {
     const promise = fetch("/api/v1" + path, { redirect: "error", cache: "no-store" });
     promise.catch(() => {});
@@ -51,13 +62,13 @@ function prepare(hash, locale, filters) {
     }
   }
   if (hash === "#sessions") {
-    let range = "preset=7d";
     if (filters) {
       const { from, to, device } = filters;
-      const params = new URLSearchParams({ from, to });
-      if (device) params.set("device", device);
-      range = params.toString();
-    }
+      range.delete("preset");
+      range.set("from", from);
+      range.set("to", to);
+      if (device) range.set("device", device);
+    } else if (!dateFilter.value.preset) range.set("scope", "1");
     start("/usage/sessions?" + range + "&cache=counts");
     preload("desktop-sessions.mjs", "session-view.mjs", "session-format.mjs", "usage-math.mjs", "usage-days.mjs");
   } else if (hash === "#mobile") {
@@ -71,8 +82,14 @@ function prepare(hash, locale, filters) {
     }
   } else if (hash === "#sources") {
     if (!guest) start("/sources");
+  } else if (hash === "#tools" && !guest) {
+    start("/tools?" + range);
+    preload("desktop-tools.mjs");
+  } else if (hash === "#tasks") {
+    start((guest ? "/tasks/summary?" : "/tasks?") + range);
+    preload("desktop-tasks.mjs");
   } else if (hash === "#prices") start("/prices?q=&limit=40&offset=0&review=all" + (guest ? "" : "&includeRefresh=1"));
-  else start("/usage?format=panel&lang=" + locale + "&preset=7d");
+  else start("/usage?format=panel&lang=" + locale + "&" + range);
   return requests;
 }
 const requests = prepare(mobile ? "#mobile" : location.hash, language);
@@ -90,7 +107,11 @@ if (!guest && !mobile && location.protocol === "https:") ready.then(() => {
     finally { button.disabled = false; }
   };
 });
-Promise.all([entryLoad, ready, styleLoad]).then(([dashboard]) => dashboard.startDashboard(requests, undefined, { prepare })).catch(async () => {
+Promise.all([entryLoad, ready, styleLoad]).then(([dashboard]) => {
+  // Also guard browsers that don't support render-blocking dynamic stylesheets.
+  for (const element of document.querySelectorAll(".skip-link, .topbar")) element.hidden = false;
+  return dashboard.startDashboard(requests, undefined, { prepare, dateFilter });
+}).catch(async () => {
   await ready;
   if (document.documentElement.lang === "en") {
     for (const el of document.querySelectorAll("[data-en]")) el.textContent = el.dataset.en;
