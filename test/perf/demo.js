@@ -121,15 +121,27 @@ async function checkOrcaSessions(browser, endpoint) {
     const page = await context.newPage();
     page.setDefaultTimeout(8000);
     await page.goto(endpoint.base);
-    await page.locator('#entry-list [data-session-entry="orca"][data-session-id="codex"]').click();
+    const panel = page.locator("#usage-breakdown > #platform-comparison");
+    await panel.waitFor();
+    assert.equal(await panel.locator("h2").innerText(), "Cross-platform agents");
+    assert.equal(await panel.locator("h3").innerText(), "Orca");
+    assert.equal(await panel.locator(".rank-item").count(), 1);
+    assert.doesNotMatch(await page.locator("#usage-breakdown").innerText(), /Entry points|Other or unknown/);
+    await panel.locator('[data-session-platform="orca"][data-session-id="codex"]').click();
     await page.locator("#sessions .session-row .session-entry-badge").first().waitFor();
     const facet = name => page.locator(`#session-facets [data-session-control="${name}"]`);
     assert.equal(await facet("entryPoint").inputValue(), "orca");
     assert.equal(await facet("agent").inputValue(), "codex");
     assert.equal(await page.locator("#sessions .session-row:not(:has(.session-entry-badge))").count(), 0);
-    await facet("entryPoint").selectOption("other");
+    assert.equal(await facet("entryPoint").locator('option[value="other"]').count(), 0);
+    await facet("entryPoint").selectOption("");
     await page.locator("#sessions .session-row:not(:has(.session-entry-badge))").first().waitFor();
-    assert.equal(await page.locator("#sessions .session-row .session-entry-badge").count(), 0);
+    assert.ok(await page.locator("#sessions .session-row .session-entry-badge").count() > 0);
+    await page.locator('#nav a[href="#usage"]').click();
+    await panel.waitFor();
+    await page.locator("#usage-device").selectOption({ label: "MacBook Air" });
+    await panel.waitFor({ state: "hidden" });
+    assert.ok(await page.locator("#tool-comparison").isVisible());
   } finally {
     await context.close();
   }

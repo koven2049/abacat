@@ -54,6 +54,9 @@ Abacat read tokens scoped to this dashboard.
 
 ## Dashboard tool and skill rankings
 
+With a [guest ranking source](dashboard-deploy.md#show-tool-rankings-from-another-dashboard),
+guest requests use that dashboard's report. A source failure or a device mismatch returns 503.
+
 Signed-in guests can use `GET /api/v1/tools` with or without `format=mobile`. Both return the mobile ranking fields with original tool, MCP server and skill names. Guests can filter by date, device and agent. Requests with `project` or `diagnose=1` and writes to `/tools/actions` return 403.
 
 - `GET /api/v1/tools` returns the full tools, MCP and Skill report for administrators for `preset` (`today`, `yesterday`, `7d`, `30d`, `90d`, default `30d` when dates are omitted) or paired `from`/`to` (up to 90 inclusive days), plus optional `device`, `agent`, `project`, and `diagnose=1`. The desktop dashboard sends the shared date range, initially `7d`. Desktop reports include the latest sync within the selected devices in `range.lastSync` (ISO string or `null`). The response includes `range`, `diagnosed`, `filters`, `coverage`, `summary`, `rankings` and `impacts`; `recommendations` is computed on demand when `diagnose=1`. Coverage separates analyzed ledger sessions from missing local logs and unavailable remote details. Recommendation `sessionKeys` include only navigable sessions in scope. Skill `assocRequests` and `assocTokens` are `null` when attribution is unavailable.
@@ -191,8 +194,10 @@ To open the session list, send `preset` (`today`, `yesterday`, `7d`, `30d`, `90d
 `scope=1` to paired `from` and `to` dates. Both accept an optional `device` and return
 a `scope` containing `from`, `to`, `today`, `timezone` and visible `devices`.
 For other filters and session details, use explicit dates without `scope`.
-Session list items and details may include `entryPoint: "orca"`. An absent field means
-the entry point is unknown. Desktop filtering uses this field locally.
+Session list items and details use the optional `entryPoint` field to identify the
+platform that created a session. Currently the only supported value is `"orca"`.
+The desktop view filters on this field locally. Sessions without it count toward
+the overall totals and stay out of the cross-platform panel.
 Both days count toward the 90-day limit. Optional filters are `device`, `agent` and `model`.
 Use `rolling=1` for the 24 hours ending with the current hour. The response includes
 `sessions` and `partial`, excluding hidden devices. Rows contain an opaque `id`, device,

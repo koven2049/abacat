@@ -11,6 +11,7 @@ const { splitHourlyCache, validCache, validEarlierHourly, validHourly, validHour
 const { addCache, emptyCache } = require("../lib/cache-usage.js");
 const { HttpError } = require("./http.js");
 const { widgetTrendDays } = require("./widgets/trends.js");
+const { platformCollectors } = require("../lib/agent-platforms.js");
 
 const dayMs = 86_400_000;
 const maxRangeDays = 90;
@@ -291,21 +292,23 @@ function rowCache(row) {
   if ([input, read, write].every(Number.isSafeInteger)) return { input, read, write, savedUSD: null, partial: true };
 }
 
+function addPlatformUsage(tool, row) {
+  if (!Array.isArray(row.sessionUsage)) return;
+  for (const { entryPoint, totalTokens } of row.sessionUsage) {
+    if (!platformCollectors.has(entryPoint) || !Number.isSafeInteger(totalTokens)) continue;
+    const tokens = tool.platformTokens ??= Object.create(null);
+    tokens[entryPoint] = (tokens[entryPoint] ?? 0) + totalTokens;
+  }
+}
+
 function toolUsage(row, options) {
   const cache = options.cache && rowCache(row);
-  let orcaTokens = 0;
-  if (options.panel && Array.isArray(row.sessionUsage)) {
-    for (const part of row.sessionUsage) {
-      if (part.entryPoint === "orca") orcaTokens += part.totalTokens;
-    }
-  }
   return {
     id: row.source,
     name: getProvider(row.source)?.label ?? row.source,
     totalTokens: Number.isFinite(row.totalTokens) ? row.totalTokens : 0,
     ...summarizeRowCost(row),
     ...(cache ? { cache } : {}),
-    ...(orcaTokens ? { orcaTokens } : {}),
     credits: Number.isFinite(row.credits) ? row.credits : null,
     requests: Number.isFinite(row.requests) ? row.requests : null,
     tokenPlanRequests: Number.isFinite(row.tokenPlanRequests) ? row.tokenPlanRequests : null,
@@ -360,7 +363,11 @@ function summarize(source, tools, { prefs, external, ...options }) {
 }
 
 function summarizeDay(source, date, options) {
-  const tools = (source.rows ?? []).filter((row) => row.date === date).map(row => toolUsage(row, options));
+  const tools = (source.rows ?? []).filter((row) => row.date === date).map(row => {
+    const tool = toolUsage(row, options);
+    if (options.panel) addPlatformUsage(tool, row);
+    return tool;
+  });
   return summarize(source, tools, options);
 }
 
@@ -385,11 +392,10 @@ function summarizeRange(source, from, to, options) {
       toolTotal = { ...tool, ...emptyUsage, credits: null, requests: null, tokenPlanRequests: null,
         modelTokens: Object.create(null) };
       delete toolTotal.cache;
-      delete toolTotal.orcaTokens;
       tools.set(tool.id, toolTotal);
     }
     addUsage(toolTotal, tool);
-    if (tool.orcaTokens) toolTotal.orcaTokens = (toolTotal.orcaTokens ?? 0) + tool.orcaTokens;
+    if (options.panel) addPlatformUsage(toolTotal, row);
     for (const key of ["credits", "requests", "tokenPlanRequests"]) {
       if (tool[key] !== null) toolTotal[key] = (toolTotal[key] ?? 0) + tool[key];
     }

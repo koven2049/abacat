@@ -87,7 +87,7 @@ function fixture(t, { peerTools = false, ages = [0, 10, 89, 90], guest = false }
         outputTokens: 50, requests: 1, costUSD: null, costPartial: true,
         cache: { input: 150, read: 0, write: 0, savedUSD: null, partial: false } }] }] }];
   const report = (params, prefs = {}) => toolsReport(new URLSearchParams(params), { incoming, dataDir: dir, now, prefs, guest });
-  return { report, dir, local };
+  return { report, dir, local, incoming };
 }
 
 test("tools support 90 inclusive local dates and apply device visibility to all diagnostic streams", t => {
@@ -215,6 +215,65 @@ test("guest rankings preserve names and counts without project, session or optim
   assert.equal(report({ preset: "30d", agent: "claude", device: local }).summary.totalToolCalls, 6);
   assert.equal(report({ preset: "7d" }, { [local]: { hidden: true } }).rankings.mcpServers.length, 0);
   for (const store of ["tasks.sqlite3", "tools.sqlite3"]) assert.ok(!fs.existsSync(path.join(dir, store)));
+});
+
+test("guest ranking source uses a separate HTTPS guest, rechecks visible devices and projects only compact fields", async t => {
+  const { createGuestToolsSource } = require("../dashboard/guest-tools.js");
+  const { report, incoming, local } = fixture(t, { guest: true, peerTools: true });
+  const source = "https://source.example.org";
+  for (const bad of ["http://source.example.org", source + "/private", source + "?key=value", "https://a@host"]) {
+    assert.throws(() => createGuestToolsSource(bad));
+  }
+  assert.throws(() => createGuestToolsSource(source, source + "/"));
+  let mode = "ok", logins = 0, queries = 0;
+  const cookie = () => "__Host-aiusage_session=" + String(logins).repeat(43);
+  const query = new URLSearchParams({ from: "2026-12-15", to: "2026-12-20" });
+  const request = async (url, options) => {
+    assert.equal(options.redirect, "error");
+    if (url === source + "/api/v1/login/anonymous") {
+      logins++;
+      assert.equal(options.headers.Cookie, undefined);
+      assert.equal(options.headers.Origin, source);
+      return Response.json({ authenticated: true, role: "guest" }, {
+        headers: { "Set-Cookie": cookie() + "; Path=/; HttpOnly; Secure" },
+      });
+    }
+    queries++;
+    assert.deepEqual(options.headers, { Cookie: cookie() });
+    assert.equal(new URL(url).origin, source);
+    assert.equal(new URL(url).pathname, "/api/v1/tools");
+    const params = new URL(url).searchParams;
+    assert.equal(params.get("format"), "mobile");
+    if (mode === "expired" && logins === 1) return new Response(null, { status: 401 });
+    if (mode === "offline") throw Error(cookie());
+    const upstream = report(Object.fromEntries(params));
+    upstream.rankings.mcpServers[0].tools[0].sessionKeys = ["private-session"];
+    upstream.filters.devices[0].name = "private-alias";
+    return Response.json({ ...upstream, projects: [cookie()] });
+  };
+  const read = createGuestToolsSource(source, null, request);
+  const options = { incoming, prefs: {} };
+  for (const invalid of ["diagnose=1", "project=0123456789abcdef", "origin=example", "agent=a&agent=b"]) {
+    await assert.rejects(read(new URLSearchParams(invalid), options), e => [400, 403].includes(e.statusCode));
+  }
+  assert.equal(logins, 0);
+  const [a, b] = await Promise.all([read(query, options), read(query, options)]);
+  assert.deepEqual(a, b);
+  assert.equal(queries, 1);
+  assert.equal(a.summary.totalToolCalls, 5);
+  assert.equal(a.rankings.mcpServers[0].tools[0].name, "demo/read");
+  assert.doesNotMatch(JSON.stringify(a), /private-alias|private-session|__Host-|projects/);
+  await assert.rejects(read(query, { incoming, prefs: { [local]: { hidden: true } } }), { statusCode: 503 });
+  mode = "expired";
+  query.set("device", local);
+  query.set("agent", "claude");
+  assert.equal((await read(query, options)).summary.totalToolCalls, 3);
+  assert.equal(logins, 2);
+  mode = "offline";
+  query.delete("device");
+  await assert.rejects(read(query, options), e => e.statusCode === 503 && !e.message.includes(cookie()));
+  mode = "ok";
+  assert.equal((await read(query, options)).summary.totalToolCalls, 3);
 });
 
 test("old markers use independent windows, never widen report totals and can be reset", t => {

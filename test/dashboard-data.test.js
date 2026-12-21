@@ -113,7 +113,7 @@ const daily = (source, totalTokens, extra) => ({
   date, source, totalTokens, costUSD: 0, unknownPriceRequests: 0, requests: 1, models: [], ...extra,
 });
 
-test("Orca subdivides existing Agent usage by visible device and date without duplicating it", t => {
+test("cross-platform agents only show matched tokens in the selected device and date range", t => {
   fixture(t);
   const { renderUsagePanel } = require("../dashboard/usage-panel.js");
   const { desktopSessionFilters } = require("../dashboard/public/usage-view.mjs");
@@ -139,18 +139,27 @@ test("Orca subdivides existing Agent usage by visible device and date without du
   const usage = readUsage(options);
   for (const device of usage.sources) {
     assert.equal(device.totalTokens, 30);
-    assert.equal(device.tools.find(tool => tool.id === "codex").orcaTokens, 20);
-    assert.equal(device.tools.find(tool => tool.id === "antigravity").orcaTokens, undefined);
+    assert.equal(device.tools.find(tool => tool.id === "codex").platformTokens.orca, 20);
+    assert.equal(device.tools.find(tool => tool.id === "antigravity").platformTokens, undefined);
   }
   const render = (data, device) => renderUsagePanel(data, { language: "zh-CN", device }).markup;
-  assert.match(render(usage), /Orca · Codex<\/span><span class="rank-value">40</);
-  assert.match(render(usage), /其他或未识别<\/span><span class="rank-value">20</);
-  assert.match(render(usage, remote), /Orca · Codex<\/span><span class="rank-value">20</);
-  assert.match(render(readUsage({ ...options, prefs: { [remote]: { hidden: true } } })),
-    /Orca · Codex<\/span><span class="rank-value">20</);
-  assert.match(render(readUsage({ ...options, from: date }), local), /Orca · Codex<\/span><span class="rank-value">5</);
-  assert.doesNotMatch(JSON.stringify(readUsage({ ...options, panel: false })), /orcaTokens|entryPoint/);
-  const filters = desktopSessionFilters({ ...range, activeDevice: remote }, { sessionEntry: "orca", sessionId: "codex" });
+  const panel = (data, device) => render(data, device).match(/<section id="platform-comparison"[^>]*>[\s\S]*?<\/section>/)[0];
+  const all = render(usage);
+  assert.match(all, /id="total-tokens">60</);
+  assert.doesNotMatch(all, /使用入口|其他或未识别|data-session-entry="other"/);
+  assert.match(panel(usage), /<h2[^>]*>跨平台 Agent<\/h2>[\s\S]*?>Orca<\/h3>/);
+  assert.match(panel(usage), /Codex<\/span><span class="rank-value">40 Token</);
+  assert.doesNotMatch(panel(usage), /Antigravity|合计/);
+  assert.match(panel(usage, remote), /Codex<\/span><span class="rank-value">20 Token</);
+  assert.match(panel(readUsage({ ...options, prefs: { [remote]: { hidden: true } } })),
+    /Codex<\/span><span class="rank-value">20 Token</);
+  assert.match(panel(readUsage({ ...options, from: date }), local), /Codex<\/span><span class="rank-value">5 Token</);
+  assert.match(panel(readUsage({ date, incoming, panel: true }), remote), /Codex<\/span><span class="rank-value">5 Token</);
+  for (const flags of [{ panel: false }, { external: true }]) {
+    assert.doesNotMatch(JSON.stringify(readUsage({ ...options, ...flags })), /platformTokens|entryPoint/);
+  }
+  const platform = { sessionEntry: "platform", sessionPlatform: "orca" };
+  const filters = desktopSessionFilters({ ...range, activeDevice: remote }, { ...platform, sessionId: "codex" });
   assert.deepEqual(filters, { ...range, device: remote, agent: "codex", entryPoint: "orca" });
   const { sessions } = readSessions(new URLSearchParams(range), { incoming, cacheCountsOnly: true });
   assert.deepEqual(sessions.filter(s => s.entryPoint).map(s => [s.agentId, s.totalTokens, s.requests]),
@@ -159,14 +168,52 @@ test("Orca subdivides existing Agent usage by visible device and date without du
   assert.equal(render(readUsage(options)), render(usage));
   const old = structuredClone(incoming);
   for (const row of old[0].rows) for (const entry of row.sessionUsage) delete entry.entryPoint;
-  assert.doesNotMatch(render(readUsage({ ...options, incoming: old }), remote), /Orca/);
+  const unmarked = panel(readUsage({ ...options, incoming: old }), remote);
+  assert.match(unmarked, /^<section [^>]* hidden>/);
+  assert.doesNotMatch(unmarked, /Orca|data-session-entry/);
   const mixed = structuredClone(incoming);
   mixed[0].rows.find(row => row.source === "antigravity").sessionUsage[0].entryPoint = "orca";
-  const markup = render(readUsage({ ...options, incoming: mixed }), remote);
-  assert.match(markup, /Orca 合计<\/span><span class="rank-value">22</);
-  assert.match(markup, /Orca · Antigravity<\/span><span class="rank-value">2</);
-  assert.deepEqual(desktopSessionFilters(range, { sessionEntry: "orca", sessionId: "" }),
+  const markup = panel(readUsage({ ...options, incoming: mixed }), remote);
+  assert.match(markup, /Orca<\/span><span class="rank-value">22 Token</);
+  assert.match(markup, /Antigravity<\/span><span class="rank-value">2 Token</);
+  assert.deepEqual(desktopSessionFilters(range, { ...platform, sessionId: "" }),
     { ...range, entryPoint: "orca" });
+});
+
+test("a second platform can share an agent without counting a session twice", t => {
+  fixture(t);
+  const { platformCollectors } = require("../lib/agent-platforms.js");
+  const { platformNames } = require("../dashboard/public/session-format.mjs");
+  const { renderUsagePanel } = require("../dashboard/usage-panel.js");
+  assert.deepEqual(new Set(platformCollectors.keys()), new Set(platformNames.keys()));
+  const device = createLedger((db, id) => {
+    insertFacts(db, [
+      { source: "codex", session: "orca", total: 75_000 },
+      { source: "codex", session: "second", total: 12_345 },
+      { source: "codex", session: "direct", total: 42_000_000_000 },
+    ]);
+    db.exec("CREATE TABLE orca_sessions (source TEXT, session_key TEXT)");
+    db.prepare("INSERT INTO orca_sessions VALUES ('codex', ?)").run(sessionId(id, "codex", "orca"));
+  });
+  const keys = new Set(["second", "orca"].map(session => sessionId(device, "codex", session)));
+  platformCollectors.set("second", { read: () => new Map([["codex", keys]]) });
+  platformNames.set("second", "Second & Co");
+  t.after(() => {
+    platformCollectors.delete("second");
+    platformNames.delete("second");
+  });
+  const range = { from: date, to: date };
+  const usage = readUsage({ ...range, panel: true });
+  assert.equal(usage.sources[0].totalTokens, 42_000_087_345);
+  assert.deepEqual(usage.sources[0].tools[0].platformTokens, { orca: 75_000, second: 12_345 });
+  const { markup } = renderUsagePanel(usage);
+  const panel = markup.match(/<section id="platform-comparison"[^>]*>[\s\S]*?<\/section>/)[0];
+  assert.match(panel, /Orca<\/h3>.*data-session-platform="orca".*?>75,000 Token</);
+  assert.match(panel, /Second &amp; Co<\/h3>.*data-session-platform="second".*?>12,345 Token</);
+  assert.doesNotMatch(panel, /42,000,000,000|Other or unknown|Entry points/);
+  const { sessions } = readSessions(new URLSearchParams(range));
+  assert.equal(sessions.find(row => row.entryPoint === "second").totalTokens, 12_345);
+  assert.equal(sessions.filter(row => row.entryPoint).length, 2);
 });
 
 test("sessions keep device, agent and model filters, strip private fields and handle old peers", (t) => {

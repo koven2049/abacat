@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 const { test } = require("node:test");
+const { setImmediate: flushEvents } = require("node:timers/promises");
 const { renderUsagePanel } = require("../dashboard/usage-panel.js");
 const { createDesktopSessions, sessionDatesForPreset } = require("../dashboard/public/desktop-sessions.mjs");
 const { desktopSessionFilters } = require("../dashboard/public/usage-view.mjs");
@@ -129,7 +130,7 @@ test("desktop drill-down carries the applied dates and device while adding its o
   assert.deepEqual(desktopSessionFilters({ ...panel, activeDevice: "" }), { from, to });
 });
 
-test("desktop entry-point filtering composes with existing facets and survives date and evidence navigation", async () => {
+test("desktop platform filtering uses registered choices and survives date, device, and evidence navigation", async () => {
   const elements = new Map();
   const document = { activeElement: null };
   const byId = id => {
@@ -151,6 +152,8 @@ test("desktop entry-point filtering composes with existing facets and survives d
     { id: "orca-peer", agentId: "codex", model: "peer-model", deviceId: peer.id, entryPoint: "orca" },
     { id: "orca-claude", agentId: "claude", model: "claude-model", deviceId: device.id, entryPoint: "orca" },
     { id: "unknown-codex", agentId: "codex", model: "codex-model", deviceId: device.id },
+    { id: "unregistered-codex", agentId: "codex", model: "codex-model", deviceId: device.id, entryPoint: "unregistered" },
+    { id: "native-codex", agentId: "codex", model: "native-model", deviceId: device.id },
   ];
   const scope = { today: to, timezone: "UTC", devices: [device, peer] };
   const requests = [];
@@ -181,27 +184,41 @@ test("desktop entry-point filtering composes with existing facets and survives d
 
   await page.open({ scope, filters: { from, to, device: device.id, agent: "codex", entryPoint: "orca" } });
   assert.deepEqual(ids(), ["orca-codex"]);
-  assert.match(facets.innerHTML, /data-session-control="entryPoint" aria-label="Session entry point"/);
+  assert.match(facets.innerHTML, /data-session-control="entryPoint" aria-label="Cross-platform agent"/);
+  assert.match(facets.innerHTML, /value="">All platforms<\/option>/);
   assert.match(facets.innerHTML, /value="orca" selected>Orca/);
-  assert.match(facets.innerHTML, /value="other">Other or unknown/);
+  assert.doesNotMatch(facets.innerHTML, /Other or unknown|value="unregistered"|value="native-model"/);
   assert.equal((root.innerHTML.match(/class="session-entry-badge">Orca/g) ?? []).length, 2);
 
   await change("model", "codex-model");
   const listRequests = requests.filter(params => !params.has("id")).length;
   await change("entryPoint", "other");
-  assert.deepEqual(ids(), ["unknown-codex"]);
-  assert.doesNotMatch(root.innerHTML, /session-entry-badge/);
+  assert.deepEqual(ids(), ["orca-codex"]);
+  await change("entryPoint", "");
+  assert.deepEqual(ids(), ["orca-codex", "unknown-codex", "unregistered-codex"]);
+  assert.match(facets.innerHTML, /value="" selected>All platforms<\/option>/);
+  assert.match(facets.innerHTML, /value="native-model"/);
+  assert.doesNotMatch(root.innerHTML, /class="session-entry-badge">unregistered/);
   assert.equal(requests.filter(params => !params.has("id")).length, listRequests);
 
-  const deviceSelect = byId("session-device");
-  deviceSelect.value = peer.id;
-  await deviceSelect.trigger("change");
-  assert.deepEqual(ids(), []);
-  assert.match(facets.innerHTML, /value="other" selected/);
-  assert.equal(requests.at(-1).get("device"), peer.id);
-  deviceSelect.value = device.id;
-  await deviceSelect.trigger("change");
+  await change("model", "native-model");
+  assert.deepEqual(ids(), ["native-codex"]);
+  assert.doesNotMatch(facets.innerHTML, /data-session-control="entryPoint"/);
+  await change("model", "codex-model");
   await change("entryPoint", "orca");
+
+  const deviceSelect = byId("session-device");
+  const changeDevice = async id => {
+    deviceSelect.value = id;
+    deviceSelect.trigger("change");
+    await flushEvents();
+  };
+  await changeDevice(peer.id);
+  assert.deepEqual(ids(), []);
+  assert.match(facets.innerHTML, /value="orca" selected/);
+  assert.equal(requests.at(-1).get("device"), peer.id);
+  await changeDevice(device.id);
+  assert.deepEqual(ids(), ["orca-codex"]);
   await byId("session-date-previous").trigger("click");
   assert.deepEqual(ids(), []);
   assert.match(root.innerHTML, /No matching sessions/);
@@ -211,8 +228,11 @@ test("desktop entry-point filtering composes with existing facets and survives d
   page.close();
   await page.open({ scope, filters: { from, to, sessionKeys: ["orca-claude", "unknown-codex"] } });
   assert.deepEqual(ids(), ["orca-claude", "unknown-codex"]);
-  await change("entryPoint", "other");
-  assert.deepEqual(ids(), ["unknown-codex"]);
+  await change("entryPoint", "orca");
+  assert.deepEqual(ids(), ["orca-claude"]);
+  assert.equal((root.innerHTML.match(/class="session-entry-badge">Orca/g) ?? []).length, 2);
+  await change("entryPoint", "");
+  assert.deepEqual(ids(), ["orca-claude", "unknown-codex"]);
   page.close();
 
   await page.open();
@@ -224,11 +244,17 @@ test("desktop entry-point filtering composes with existing facets and survives d
 
   language = "zh-CN";
   page.translate();
-  assert.match(facets.innerHTML, /data-session-control="entryPoint" aria-label="会话入口"/);
-  assert.match(facets.innerHTML, /value="other">其他或未识别/);
+  assert.match(facets.innerHTML, /data-session-control="entryPoint" aria-label="跨平台 Agent"/);
+  assert.match(facets.innerHTML, /value="">不限平台<\/option>/);
+  assert.doesNotMatch(facets.innerHTML, /其他或未识别/);
   await change("entryPoint", "");
   assert.deepEqual(ids(), ["unknown-codex"]);
   assert.doesNotMatch(facets.innerHTML, /data-session-control="entryPoint"/);
   assert.ok(requests.every(params => !params.has("entryPoint")));
+  page.close();
+  await page.open({ scope, filters: { from, to, entryPoint: "unregistered", sessionKeys: ["unregistered-codex"] } });
+  assert.deepEqual(ids(), ["unregistered-codex"]);
+  assert.doesNotMatch(facets.innerHTML, /data-session-control="entryPoint"/);
+  assert.doesNotMatch(root.innerHTML, /session-entry-badge/);
   page.close();
 });

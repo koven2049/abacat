@@ -46,6 +46,8 @@ node report.js daily --json
 
 ## 看板工具与技能排行
 
+配置[访客排行来源](dashboard-deploy.zh.md#演示站借用另一台看板的工具排行)后，访客查询使用来源看板的排行。来源不可用或设备不匹配时返回 503。
+
 匿名登录后可请求 `GET /api/v1/tools`，可选 `format=mobile`。两种请求均返回手机排行字段，保留工具、MCP 服务和技能原名，可按日期、设备和 Agent 筛选。访客传入 `project` 或 `diagnose=1`、写入 `/tools/actions` 时返回 403。
 
 - `GET /api/v1/tools` 向管理员返回完整的工具、MCP 与 Skill 统计。可选 `preset`（`today`、`yesterday`、`7d`、`30d`、`90d`，省略日期时默认 `30d`，电脑看板传入当前共享日期，初始为 `7d`）或成对 `from`/`to`（含首尾最多 90 天），以及 `device`、`agent`、`project` 和 `diagnose=1`。电脑端的 `range.lastSync` 为当前设备范围内最新的同步时间（ISO 字符串，无记录时为 `null`）。响应包含 `range`、`diagnosed`、`filters`、`coverage`、`summary`、`rankings` 与 `impacts`；`recommendations` 仅在传入 `diagnose=1` 时按需计算。覆盖数区分可分析、缺本地记录和缺远端明细的账本会话。建议的 `sessionKeys` 仅包含当前范围内可打开的会话。Skill 缺少关联证据时 `assocRequests` 和 `assocTokens` 为 `null`。
@@ -168,7 +170,8 @@ API 默认关闭。`--enable-external-api` 仅设置初始值。网页保存的�
 打开会话页时，可传 `preset`（`today`、`yesterday`、`7d`、`30d`、`90d`），或在成对的 `from` 和 `to` 上加 `scope=1`。两种请求都可按 `device` 筛选，响应另含 `scope`，提供 `from`、`to`、`today`、`timezone` 和可见设备 `devices`。
 其他筛选和详情请求使用不带 `scope` 的起止日期。
 范围含首尾两天，最长 90 天。可按 `device`、`agent`、`model` 筛选。
-会话列表与详情可包含 `entryPoint: "orca"`。缺省时入口未知，桌面端按此字段在本地筛选。
+会话列表与详情沿用 `entryPoint` 表示创建会话的跨平台 Agent，目前支持 `"orca"`。
+电脑端按此字段在本地筛选。没有该字段的会话仍计入总量，跨平台面板只展示已匹配的用量。
 `rolling=1` 选择截至当前小时的 24 个小时。列表返回 `sessions` 和 `partial`，
 不含隐藏设备。每项含不透明的 `id`、设备、Agent、模型、最后活动时间、
 请求数、Token、估算费用和缓存汇总。加 `id` 返回选中范围内的 `session`。

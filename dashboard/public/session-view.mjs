@@ -1,4 +1,4 @@
-import { escape, local, positive, validDate, icon, formatters, cacheHitRate, cacheMisses, cacheDetails } from "./session-format.mjs";
+import { escape, local, positive, validDate, icon, formatters, cacheHitRate, cacheMisses, cacheDetails, platformNames } from "./session-format.mjs";
 
 const partLabels = {
   tool: ["工具调用", "Tool calls"], tools: ["工具定义", "Tool definitions"],
@@ -168,12 +168,12 @@ function sessionMeta(row, f) {
     .filter(Boolean).join(" · ");
 }
 
-function sessionDetail(detail, { t, f, cacheOpen, showEntryPoint }) {
+function sessionDetail(detail, { t, f, cacheOpen, showPlatform }) {
   const stat = (label, shown, value = shown) => `<div><dt>${label}</dt><dd title="${escape(value)}">${shown}</dd></div>`;
   const model = detail.model || detail.models?.[0];
   const others = Array.isArray(detail.models) ? detail.models.filter(id => id !== model).join(" · ") : "";
   return `<h2 class="session-title">${escape(model || t("会话", "Session"))}</h2>
-    <p class="session-note">${showEntryPoint ? sessionEntryBadge(detail) : ""}${escape(sessionMeta(detail, f))}</p>
+    <p class="session-note">${showPlatform ? platformBadge(detail) : ""}${escape(sessionMeta(detail, f))}</p>
     ${others ? `<p class="session-note">${t("其他模型", "Other models")} · ${escape(others)}</p>` : ""}
     <dl class="session-totals">
       ${stat(t("累计 Token", "Total tokens"), f.compact(detail.totalTokens), f.whole(detail.totalTokens))}
@@ -201,11 +201,11 @@ let sortGroupId = 0;
 const rowModels = row => [row.model, ...(Array.isArray(row.models) ? row.models : [])].filter(Boolean);
 const agentMatches = (row, id) => !id || row.agentId === id;
 const modelMatches = (row, id) => !id || rowModels(row).includes(id);
-const isOrca = row => row.entryPoint === "orca";
-const entryPointMatches = (row, id) => !id || (isOrca(row) ? "orca" : "other") === id;
+const platformMatches = (row, id) => !id || row.entryPoint === id;
 
-function sessionEntryBadge(row) {
-  return isOrca(row) ? '<span class="session-entry-badge">Orca</span> ' : "";
+function platformBadge(row) {
+  const name = platformNames.get(row.entryPoint);
+  return name ? `<span class="session-entry-badge">${escape(name)}</span> ` : "";
 }
 
 function sortRows(a, b, sort) {
@@ -230,7 +230,7 @@ function sortControls(name, sort, t) {
   </div>`;
 }
 
-function sessionRow(row, { f, t, selected, byDay, model, showEntryPoint }) {
+function sessionRow(row, { f, t, selected, byDay, model, showPlatform }) {
   const stamp = byDay ? f.clock(row.lastActive) : f.date(row.lastActive);
   const agent = row.agentName || row.agentId;
   const device = row.deviceName || row.deviceId;
@@ -239,7 +239,7 @@ function sessionRow(row, { f, t, selected, byDay, model, showEntryPoint }) {
     positive(row.durationMs) && f.duration(row.durationMs) +
       (row.timingPartial ? t("（部分）", " (partial)") : "")].filter(Boolean).join(" · ");
   return `<li><button type="button" class="session-row" data-session-id="${escape(row.id)}"${row.id === selected ? ' aria-current="true"' : ""}>
-    <span class="session-row-name"><strong>${showEntryPoint ? sessionEntryBadge(row) : ""}${[stamp && `<time datetime="${new Date(row.lastActive).toISOString()}">${stamp}</time>`,
+    <span class="session-row-name"><strong>${showPlatform ? platformBadge(row) : ""}${[stamp && `<time datetime="${new Date(row.lastActive).toISOString()}">${stamp}</time>`,
       escape(agent), escape(device)].filter(Boolean).join(" · ") || t("会话", "Session")}</strong>
       <small>${escape(metadata)}</small></span>
     <span class="session-row-values"><strong>${f.money(row.costUSD)}${row.costPartial && row.costUSD != null ? "*" : ""}</strong>
@@ -362,29 +362,36 @@ export function createSessionView(root, {
   }
 
   function choices(f, t) {
-    const agents = new Map(), models = new Map();
+    const agents = new Map(), models = new Map(), platforms = new Map();
     for (const row of scopedRows ?? []) {
       const options = rowModels(row);
-      if (row.agentId && (!model || options.includes(model) || row.agentId === agent)) {
+      const matchesAgent = agentMatches(row, agent);
+      const matchesModel = !model || options.includes(model);
+      const matchesPlatform = platformMatches(row, entryPoint);
+      if (row.agentId && ((matchesModel && matchesPlatform) || row.agentId === agent)) {
         agents.set(row.agentId, row.agentName || row.agentId);
       }
       for (const id of options) {
-        if (agentMatches(row, agent) || id === model) models.set(id, id);
+        if ((matchesAgent && matchesPlatform) || id === model) models.set(id, id);
+      }
+      if (!phone && matchesAgent && matchesModel) {
+        const name = platformNames.get(row.entryPoint);
+        if (name) platforms.set(row.entryPoint, name);
       }
     }
     if (agent && !agents.has(agent)) agents.set(agent, agent === prefill.agent ? prefill.label || agent : agent);
     if (model && !models.has(model)) models.set(model, model === prefill.model ? prefill.label || model : model);
     const ordered = options => [...options].sort((a, b) => f.compare(a[1], b[1]));
-    const entryControl = !phone && (entryPoint || scopedRows?.some(isOrca))
-      ? selectControl("entryPoint", t("会话入口", "Session entry point"), [
-        ["", t("全部入口", "All entry points")], ["orca", "Orca"],
-        ["other", t("其他或未识别", "Other or unknown")],
-      ], entryPoint)
+    const selectedPlatform = platformNames.get(entryPoint);
+    if (selectedPlatform) platforms.set(entryPoint, selectedPlatform);
+    const platformControl = platforms.size
+      ? selectControl("entryPoint", t("跨平台 Agent", "Cross-platform agent"),
+        [["", t("不限平台", "All platforms")], ...ordered(platforms)], entryPoint)
       : "";
     return `${selectControl("agent", t("会话 Agent", "Session agent"),
       [["", t("全部 Agent", "All agents")], ...ordered(agents)], agent)}
       ${selectControl("model", t("会话模型", "Session model"),
-      [["", t("全部模型", "All models")], ...ordered(models)], model)}${entryControl}`;
+      [["", t("全部模型", "All models")], ...ordered(models)], model)}${platformControl}`;
   }
 
   function toolbar(f, t) {
@@ -407,7 +414,7 @@ export function createSessionView(root, {
     if (!rows) return `<p class="session-status" role="status">${t("正在加载会话…", "Loading sessions…")}</p>`;
     return `${partial ? `<p class="session-list-note">${t("部分设备或来源缺少会话数据。", "Some devices or sources lack session data.")}</p>` : ""}
     ${rows.length ? `${sessionRows(phone ? rows.slice(0, visibleRows) : rows, {
-      f, t, selected, model, byDay: sort === "latest", showEntryPoint: !phone,
+      f, t, selected, model, byDay: sort === "latest", showPlatform: !phone,
     })}
     ${rows.length > visibleRows ? `<button type="button" class="session-clear" data-session-command="more">${t("更多会话", "More sessions")}</button>` : ""}
     ${rows.some(row => row.costPartial && row.costUSD != null) ? `<p class="session-list-note">${t("* 仅含已知费用", "* Known costs only")}</p>` : ""}`
@@ -482,7 +489,7 @@ export function createSessionView(root, {
           ${phone ? `<strong>${t("会话分析", "Session analysis")}</strong>` : ""}
         </div>
         <div class="session-detail-body">${detailFailed ? retry("detail", t("无法加载此会话。", "Couldn’t load this session."), t)
-          : detail ? sessionDetail(detail, { t, f, cacheOpen, showEntryPoint: !phone })
+          : detail ? sessionDetail(detail, { t, f, cacheOpen, showPlatform: !phone })
           : `<p class="session-status" role="status">${t("正在加载分析…", "Loading session analysis…")}</p>`}</div>
       </section>` : "";
     // Selecting a row or receiving its diagnostics leaves filters and list DOM intact.
@@ -572,7 +579,7 @@ export function createSessionView(root, {
   function applyFilters({ autoSelect = false, refresh = false } = {}) {
     if (!refresh) visibleRows = pageSize;
     rows = scopedRows?.filter(row =>
-      agentMatches(row, agent) && modelMatches(row, model) && entryPointMatches(row, entryPoint))
+      agentMatches(row, agent) && modelMatches(row, model) && platformMatches(row, entryPoint))
       .sort((a, b) => sortRows(a, b, sort));
     const first = autoSelect && selectFirst && rows?.[0]?.id;
     if (selected && !rows?.some(row => row.id === selected)) {
@@ -614,7 +621,7 @@ export function createSessionView(root, {
       lastLanguage !== locale() || lastTimezone !== timezone();
     const nextAgent = filters.agent || "", nextModel = filters.model || "";
     const seeded = resetFilters || prefill.agent !== nextAgent || prefill.model !== nextModel;
-    const nextEntryPoint = !phone && (filters.entryPoint === "orca" || filters.entryPoint === "other")
+    const nextEntryPoint = !phone && platformNames.has(filters.entryPoint)
       ? filters.entryPoint : "";
     const entrySeeded = resetFilters || prefill.entryPoint !== nextEntryPoint;
     if (entrySeeded) entryPoint = nextEntryPoint;
@@ -646,7 +653,7 @@ export function createSessionView(root, {
       case "agent": agent = value; break;
       case "model": model = value; break;
       case "entryPoint":
-        if (phone || !["", "orca", "other"].includes(value)) return;
+        if (phone || (value && !platformNames.has(value))) return;
         entryPoint = value;
         break;
       default: return;

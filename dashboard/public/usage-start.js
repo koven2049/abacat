@@ -1,6 +1,6 @@
 function controlKey(element) {
   if (element.id) return "#" + CSS.escape(element.id);
-  const keys = ["deviceAction", "deviceId", "preset", "copyCommand", "sessionEntry", "sessionId"];
+  const keys = ["deviceAction", "deviceId", "preset", "copyCommand", "sessionEntry", "sessionId", "sessionPlatform"];
   return keys.filter((key) => element.dataset[key] !== undefined).map((key) => {
     const attribute = key.replace(/[A-Z]/g, (character) => "-" + character.toLowerCase());
     return "[data-" + attribute + '="' + CSS.escape(element.dataset[key]) + '"]';

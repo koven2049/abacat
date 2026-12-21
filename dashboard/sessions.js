@@ -224,7 +224,7 @@ function readSessions(params, { incoming, prefs = {}, now = Date.now(), includeS
             lastActive: 0, ...counters() };
           groups.set(key, group);
         }
-        if (entry.entryPoint === "orca") group.entryPoint = "orca";
+        if (entry.entryPoint) group.entryPoint = entry.entryPoint;
         if (entry.model) group.models.add(entry.model);
         if (entry.lastActive >= group.lastActive) {
           group.lastActive = entry.lastActive;

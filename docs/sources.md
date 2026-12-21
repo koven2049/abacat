@@ -31,14 +31,14 @@ On Windows and Linux, the logs must use a supported format and path. macOS
 desktop paths apply only on macOS. See the [pricing guide](pricing.md) for how
 recorded and estimated amounts are reported.
 
-## Orca entry point on macOS
+## Orca session matching on macOS
 
 Collection opens `~/Library/Application Support/orca/agent-session-domain.db` read-only to
 identify local Claude Code, Codex and Antigravity sessions created by Orca. The ledger retains only
 the agent type and an opaque session key for this association, even if Orca clears its history.
 
 Token, request and cost totals still come from the underlying agent logs. Each session
-counts once and keeps its original entry point when resumed elsewhere. Imported sessions,
+counts once and stays with the platform that created it when resumed elsewhere. Imported sessions,
 remote sessions and records without a native session ID receive no Orca label. Missing
 agent logs contribute no estimated usage.
 

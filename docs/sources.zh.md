@@ -27,11 +27,11 @@
 
 Windows 和 Linux 上的客户端须使用受支持的日志格式和路径。macOS 桌面端路径仅适用于 macOS。[价格说明](pricing.zh.md)中列有记录值和估算值的口径。
 
-## Orca 使用入口（macOS）
+## Orca 会话识别（macOS）
 
 采集时自动只读查询 `~/Library/Application Support/orca/agent-session-domain.db`，匹配本机 Orca 创建的 Claude Code、Codex 和 Antigravity 会话。账本只新增 Agent 类型和匿名会话键。已识别的关联会保留，清理 Orca 历史不会抹掉这些关联。
 
-Token、请求和费用仍取自底层 Agent 日志，同一会话只计一次。入口按创建会话的应用归类，之后在其他应用续聊也沿用该入口。仅导入、远程运行或缺少原生会话 ID 的记录无法归入 Orca。没有底层用量日志时不会推算用量。
+Token、请求和费用取自底层 Agent 日志，同一会话只计一次。在其他应用续聊时，会话仍归属创建它的平台。仅导入、远程运行或缺少原生会话 ID 的记录无法归入 Orca。没有底层用量日志时不会推算用量。
 
 ## 任务分析元数据
 

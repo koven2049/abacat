@@ -228,10 +228,17 @@ circle.chart-cost-line, .chart-cost-point { fill: var(--metric-cost); }
 
 .usage-breakdown {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--rank-width, 22rem)), 1fr));
   align-items: start;
   gap: 1rem;
   margin-bottom: 1.5rem;
+}
+
+.usage-breakdown:has(#platform-comparison:not([hidden])) { --rank-width: 16.5rem; }
+@media (width < 76rem) {
+  .usage-breakdown:has(#device-comparison:not([hidden])):has(#platform-comparison:not([hidden])) {
+    --rank-width: max(16.5rem, 45%);
+  }
 }
 
 .breakdown-panel {
@@ -251,10 +258,12 @@ circle.chart-cost-line, .chart-cost-point { fill: var(--metric-cost); }
 }
 
 .rank-note { margin-top: .35rem; font-size: .82rem; }
-#entry-points { margin-top: 1rem; padding-top: .85rem; border-top: 1px solid var(--line); }
-#entry-points-title { font-size: var(--font-body); color: var(--muted); }
-#entry-list { margin-top: .4rem; gap: .25rem; }
-#entry-list [data-session-entry="orca"] > :first-child { color: var(--accent); }
+.platform-group { margin-top: .85rem; }
+.platform-group + .platform-group { padding-top: .85rem; border-top: 1px solid var(--line); }
+.platform-group h3 { margin: 0; font-size: var(--font-body); font-weight: 650; color: var(--accent); }
+.platform-group h3 .rank-item { color: inherit; }
+.platform-group .rank-list { margin-top: .35rem; gap: .35rem; }
+.platform-group .rank-item { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; }
 .rank-item { min-height: 1.75rem; padding: 0; font-size: var(--font-body); }
 .rank-item > span:first-child { min-width: 0; overflow-wrap: anywhere; font-weight: 580; }
 .rank-more { margin-top: .7rem; border-top: 1px solid var(--line); }

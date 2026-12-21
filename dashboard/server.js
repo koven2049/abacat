@@ -289,6 +289,8 @@ function createServer({ dataDir, origin, revision = null, trustedProxy = false, 
   }
   const auth = createAuth({ dataDir, origin, trustedProxy, allowAnonymous });
   const settings = path.join(dataDir, "devices.json");
+  const guestSource = allowAnonymous && fileJSON(path.join(dataDir, "guest-tools.json"), null);
+  const guestTools = guestSource && require("./guest-tools.js").createGuestToolsSource(guestSource.origin, origin);
   const deviceSync = createDeviceSync({ dataDir, origin, staleAfterSeconds, readPrefs: () => readDeviceSettings(settings) });
   const sourceChecks = createSourceChecks(dataDir);
   const enrollment = createEnrollment(dataDir, {
@@ -597,8 +599,10 @@ function createServer({ dataDir, origin, revision = null, trustedProxy = false, 
     if (method === "GET" && pathname === prefix + "/tools") {
       context.path = pathname;
       const { toolsReport } = require("./tools.js");
-      return json(res, 200, toolsReport(url.searchParams, { ...usageOptions(), dataDir, guest: isGuest }),
-        req.headers["accept-encoding"] ?? "");
+      const report = isGuest && guestTools
+        ? await guestTools(url.searchParams, usageOptions())
+        : toolsReport(url.searchParams, { ...usageOptions(), dataDir, guest: isGuest });
+      return json(res, 200, report, req.headers["accept-encoding"] ?? "");
     }
     if (isGuest) {
       throw new HttpError(403, "匿名模式下不允许此操作。");

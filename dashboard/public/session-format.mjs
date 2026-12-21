@@ -3,6 +3,8 @@ export const escape = value => String(value ?? "").replace(/[&<>"']/g, char =>
 export const local = locale => (zh, en) => locale === "zh-CN" ? zh : en;
 export const positive = n => Number.isFinite(n) && n > 0;
 export const validDate = n => Number.isFinite(n) && Math.abs(n) <= 8.64e15;
+export const platformNames = new Map([["orca", "Orca"]]);
+
 export const icon = direction => {
   const paths = {
     back: "m15 5-7 7 7 7", next: "m9 5 7 7-7 7", down: "m6 9 6 6 6-6",

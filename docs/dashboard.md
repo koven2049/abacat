@@ -38,11 +38,12 @@ Choose **Last 90 days**, apply custom dates or step to another period on any pag
 other three follow. Reloading or opening a new tab starts on **Last 7 days**. Each page keeps
 its own device, agent and model filters.
 
-On desktop, open **Usage** and select an entry such as **Orca · Codex** under
-**Tokens by agent** to see matching sessions. You can also filter by entry point in
-**Sessions**. The breakdown appears when the selected dates and devices include Orca
-sessions. **Other or unknown** includes older usage without entry point data.
-See [Orca attribution](sources.md#orca-entry-point-on-macos).
+On desktop, **Usage → Cross-platform agents** groups token counts by platform.
+Select **Codex** under **Orca** to see Codex sessions created by Orca. Choose
+**All platforms** in **Sessions** to clear the platform filter. Only agents with
+matching usage appear. The panel stays hidden when none match the selected dates
+and devices. Each agent's total already includes these tokens.
+See [Orca session matching](sources.md#orca-session-matching-on-macos).
 
 On a phone, tap **Sessions** in the bottom bar to see today, the last 24 hours, or the last
 7, 30, or 90 days. Changing this range leaves the overview range unchanged.

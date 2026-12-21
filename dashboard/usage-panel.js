@@ -3,7 +3,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { dailyUsage, deviceChoices, hourlyUsage, rangeDays, splitUsageRanks, sumUsage } = require("./public/usage-math.mjs");
-const { renderCacheSummary } = require("./public/session-format.mjs");
+const { platformNames, renderCacheSummary } = require("./public/session-format.mjs");
 
 const template = fs.readFileSync(path.join(__dirname, "public", "usage.html"), "utf8");
 const chartWidth = 540;
@@ -256,19 +256,25 @@ function tokenRank(items, format, kind, maximum) {
   }).join("");
 }
 
-function entryList(tools, tokens, { t, exact }) {
-  const matched = tools.filter(tool => tool.orcaTokens);
-  if (!matched.length) return "";
-  const total = matched.reduce((sum, tool) => sum + tool.orcaTokens, 0);
-  function row(kind, id, label, count) {
-    return `<li><button class="rank-item" type="button" ${sessionAttributes(kind, id, label, t, exact(count) + " Token")}>` +
-      `<span>${escapeHTML(label)}</span><span class="rank-value">${escapeHTML(exact(count))}</span>` +
-      '<span class="usage-chevron" aria-hidden="true"></span></button></li>';
-  }
-  const entries = matched.map(tool => row("orca", tool.id, "Orca · " + tool.name, tool.orcaTokens));
-  if (matched.length > 1) entries.unshift(row("orca", "", t("Orca 合计", "Orca total"), total));
-  if (tokens !== total) entries.push(row("other", "", t("其他或未识别", "Other or unknown"), tokens - total));
-  return entries.join("");
+function platformGroups(platforms, { t, exact }, language) {
+  const byName = (a, b) => a.name.localeCompare(b.name, language, { numeric: true, sensitivity: "base" });
+  return [...platforms.values()].sort(byName).map(platform => {
+    const agents = [...platform.agents.values()].filter(agent => agent.totalTokens !== 0)
+      .sort((a, b) => b.totalTokens - a.totalTokens || byName(a, b));
+    if (!agents.length) return "";
+    function button(id, name, count) {
+      const label = id ? platform.name + " · " + name : platform.name;
+      const tokens = exact(count) + " Token";
+      return `<button class="rank-item" type="button" data-session-platform="${escapeHTML(platform.id)}" ` +
+        `${sessionAttributes("platform", id, label, t, tokens)}>` +
+        `<span>${escapeHTML(name)}</span><span class="rank-value">${escapeHTML(tokens)}</span>` +
+        '<span class="usage-chevron" aria-hidden="true"></span></button>';
+    }
+    const heading = agents.length === 1 ? escapeHTML(platform.name)
+      : button("", platform.name, agents.reduce((sum, agent) => sum + agent.totalTokens, 0));
+    const rows = agents.map(agent => `<li>${button(agent.id, agent.name, agent.totalTokens)}</li>`).join("");
+    return `<div class="platform-group"><h3>${heading}</h3><ul class="rank-list">${rows}</ul></div>`;
+  }).join("");
 }
 
 function rankPanel(id, items, format, kind, tokens) {
@@ -319,11 +325,19 @@ function renderUsagePanel(result, { language = "en", device = "", preset = "", r
       .sort((a, b) => (b.totalTokens ?? -Infinity) - (a.totalTokens ?? -Infinity));
   const tools = new Map();
   const models = new Map();
+  const platforms = new Map();
   let incompleteModels = false;
   for (const source of measured) for (const tool of source.tools) {
     const previous = tools.get(tool.id);
-    tools.set(tool.id, { ...tool, totalTokens: (previous?.totalTokens ?? 0) + tool.totalTokens,
-      orcaTokens: (previous?.orcaTokens ?? 0) + (tool.orcaTokens ?? 0) });
+    tools.set(tool.id, { ...tool, totalTokens: (previous?.totalTokens ?? 0) + tool.totalTokens });
+    for (const [id, count] of Object.entries(tool.platformTokens ?? {})) {
+      const name = platformNames.get(id);
+      if (!name || !count) continue;
+      if (!platforms.has(id)) platforms.set(id, { id, name, agents: new Map() });
+      const { agents } = platforms.get(id);
+      const totalTokens = (agents.get(tool.id)?.totalTokens ?? 0) + count;
+      agents.set(tool.id, { id: tool.id, name: tool.name, totalTokens });
+    }
     let modeledTokens = 0;
     for (const [id, count] of Object.entries(tool.modelTokens ?? {})) {
       modeledTokens += count;
@@ -333,7 +347,7 @@ function renderUsagePanel(result, { language = "en", device = "", preset = "", r
   }
   const toolsByTokens = Array.from(tools.values()).filter((tool) => tool.totalTokens !== 0)
     .sort((a, b) => b.totalTokens - a.totalTokens);
-  const entries = entryList(toolsByTokens, totalTokens, format);
+  const groups = platformGroups(platforms, format, language);
   const modelsByTokens = Array.from(models, ([id, totalTokens]) => ({ id, name: id, totalTokens }))
     .sort((a, b) => b.totalTokens - a.totalTokens || a.name.localeCompare(b.name, language));
   const modelNotice = incompleteModels ? (modelsByTokens.length
@@ -392,13 +406,13 @@ function renderUsagePanel(result, { language = "en", device = "", preset = "", r
     "daily-rows": { content: latest < 0 ? "" : rows.map((row) =>
       `<tr><th scope="row">${periodLabel(row, true)}</th><td>${escapeHTML(exact(row.totalTokens))}</td>` +
       `${dailyCost(row.costUSD, row.costPartial)}${dailyCost(row.cumulativeCost, row.cumulativePartial)}</tr>`).join("") },
-    "usage-breakdown": { attrs: { hidden: !devicesByTokens.length && !toolsByTokens.length && !modelsByTokens.length && !modelNotice } },
+    "usage-breakdown": { attrs: { hidden: !devicesByTokens.length && !toolsByTokens.length && !modelsByTokens.length && !modelNotice && !groups } },
     "device-comparison": { attrs: { hidden: !devicesByTokens.length } },
     ...rankPanel("device-rank", devicesByTokens, format, "device", totalTokens),
     "tool-comparison": { attrs: { hidden: !toolsByTokens.length } },
     ...rankPanel("tool-rank", toolsByTokens, format, "agent", totalTokens),
-    "entry-points": { attrs: { hidden: !entries } },
-    "entry-list": { content: entries },
+    "platform-comparison": { attrs: { hidden: !groups } },
+    "platform-groups": { content: groups },
     "model-comparison": { attrs: { hidden: !modelsByTokens.length && !modelNotice } },
     ...rankPanel("model-rank", modelsByTokens, format, "model", totalTokens),
     "model-coverage": { attrs: { hidden: !modelNotice }, content: modelNotice },

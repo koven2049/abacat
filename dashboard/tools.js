@@ -261,4 +261,4 @@ function toolsReport(params, options = {}) {
   };
 }
 
-module.exports = { toolsReport };
+module.exports = { toolsReport, parseSelection };

@@ -55,6 +55,17 @@ then run `./manage.sh init` from the checkout to register the tunnel job.
 
 </details>
 
+### Show tool rankings from another dashboard
+
+For a demo with the same time zone and visible devices as the source, enable guest
+sign-in on both dashboards. In the demo's dashboard data directory, create
+`guest-tools.json` with `{"origin":"https://dashboard.example.org"}` and restart.
+Use an independent source's HTTPS origin. Avoid loops. The demo uses its own guest
+session to read rankings by date, device and agent, including original tool, MCP
+and skill names. It caches matching queries in memory for 30 seconds. If the source
+is unavailable or device lists differ, the report shows a load error. Admin reports,
+usage totals and sync settings stay local. Remove the file and restart to switch back.
+
 ## Configure HTTPS
 
 **Skip this section if you only use one computer.** Abacat requires HTTPS for mobile QR codes and one-time pairing to encrypt sign-in details, pairing codes and usage summaries in transit.

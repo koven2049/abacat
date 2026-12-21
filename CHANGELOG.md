@@ -2,6 +2,11 @@
 
 [简体中文](docs/CHANGELOG.zh.md)
 
+## 1.1.2 - 2026-12-21
+
+- The desktop **Cross-platform agents** panel lists token counts for each agent used through Orca. Select an agent to open matching sessions.
+- Demo dashboards can display tool and skill rankings from another dashboard with guest access enabled.
+
 ## 1.1.1 - 2026-12-21
 
 - Guests can view tool and skill rankings on desktop and mobile, including original tool, MCP server and skill names.

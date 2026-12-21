@@ -1,9 +1,9 @@
-export function desktopSessionFilters(panel, { sessionEntry, sessionId, sessionLabel } = {}) {
+export function desktopSessionFilters(panel, { sessionEntry, sessionId, sessionLabel, sessionPlatform } = {}) {
   const { from, to, activeDevice } = panel;
   const filters = { from, to };
   if (activeDevice) filters.device = activeDevice;
-  if (sessionEntry === "orca" || sessionEntry === "other") {
-    filters.entryPoint = sessionEntry;
+  if (sessionEntry === "platform" && sessionPlatform) {
+    filters.entryPoint = sessionPlatform;
     if (sessionId) filters.agent = sessionId;
   }
   if (sessionId && ["device", "agent", "model"].includes(sessionEntry)) {
@@ -75,9 +75,10 @@ export function createUsageView(deps) {
 
   function restoreSessionControl(control) {
     if (control.id) return () => byId(control.id);
-    const { sessionEntry: kind, sessionId } = control.dataset;
+    const { sessionEntry: kind, sessionId, sessionPlatform } = control.dataset;
     const entries = () => [...view.querySelectorAll("[data-session-entry]")].filter((button) =>
-      button.dataset.sessionEntry === kind && button.dataset.sessionId === sessionId);
+      button.dataset.sessionEntry === kind && button.dataset.sessionId === sessionId &&
+      button.dataset.sessionPlatform === sessionPlatform);
     const index = entries().indexOf(control);
     return () => entries()[index];
   }
