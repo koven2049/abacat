@@ -374,7 +374,7 @@ test("old tool action storage migrates in place and new actions require a measur
   }
 });
 
-test("tools API enforces admin access, strips guest HTML, validates CSRF, reports missing logs, and bundles cleanly", async (t) => {
+test("tools API allows guest rankings, protects diagnostics and writes, and reports missing logs", async (t) => {
   const { randomBytes } = require("node:crypto");
   const { once } = require("node:events");
   const { setPassword } = require("../dashboard/auth.js");
@@ -445,7 +445,7 @@ test("tools API enforces admin access, strips guest HTML, validates CSRF, report
   // Unauthenticated => 401
   for (const url of [toolsUrl, mobileToolsUrl]) assert.equal((await fetch(url)).status, 401);
 
-  // Guest => 403 and HTML strips #tools nav & section
+  // Both desktop and mobile guests get only the compact rankings.
   const guestLogin = await fetch(`${origin}/api/v1/login/anonymous`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Origin: origin, "Sec-Fetch-Site": "same-origin" },
@@ -453,12 +453,27 @@ test("tools API enforces admin access, strips guest HTML, validates CSRF, report
   });
   const guestCookie = (guestLogin.headers.getSetCookie?.() || [guestLogin.headers.get("set-cookie")])
     .map((v) => v.split(";")[0]).join("; ");
+  const guestHeaders = { Cookie: guestCookie, Origin: origin, "Content-Type": "application/json" };
   for (const url of [toolsUrl, mobileToolsUrl]) {
-    assert.equal((await fetch(url, { headers: { Cookie: guestCookie } })).status, 403);
+    const result = await fetch(url, { headers: guestHeaders });
+    assert.equal(result.status, 200);
+    const guest = await result.json();
+    assert.deepEqual(Object.keys(guest).sort(), ["coverage", "filters", "range", "rankings", "summary"]);
+    assert.deepEqual(Object.keys(guest.filters).sort(), ["agents", "devices"]);
+    assert.equal(guest.coverage.missingLogSessions, 1);
+    for (const query of ["diagnose=1", "project=0123456789abcdef"]) {
+      assert.equal((await fetch(`${url}&${query}`, { headers: guestHeaders })).status, 403);
+    }
   }
+  const denied = await fetch(`${origin}/api/v1/tools/actions`, {
+    method: "PUT", headers: guestHeaders,
+    body: JSON.stringify({ key: "cache-rebuild:global", ruleId: "cache-rebuild", status: "dismissed" }),
+  });
+  assert.equal(denied.status, 403);
+  assert.equal(readToolActions(dataDir).size, 0);
   const guestHtml = await (await fetch(`${origin}/`, { headers: { Cookie: guestCookie } })).text();
-  assert.ok(!guestHtml.includes('href="#tools"'));
-  assert.ok(!guestHtml.includes('id="tools"'));
+  assert.ok(guestHtml.includes('href="#tools"'));
+  assert.ok(guestHtml.includes('id="tools"'));
 
   // Admin => 200 GET, CSRF-protected PUT
   const adminLogin = await fetch(`${origin}/api/v1/login`, {

@@ -1,10 +1,10 @@
 import { compactNumber, exactNumber, taskText } from "./tasks-public.mjs";
 import { createReportDates, reportHeading } from "./desktop-dates.mjs";
 
-const markup = `
+const markup = (guest) => `
   ${reportHeading("tools",
     '<h1 id="tools-title" tabindex="-1" data-en="Tools & skills">工具与技能</h1>',
-    '<button id="tools-diagnose" class="button quiet" type="button" aria-pressed="false" data-en="Run diagnostics">用量诊断</button>')}
+    guest ? "" : '<button id="tools-diagnose" class="button quiet" type="button" aria-pressed="false" data-en="Run diagnostics">用量诊断</button>')}
   <div id="tools-agents" class="tasks-agents" role="group" aria-label="按 Agent 筛选" data-en-aria-label="Filter by agent"></div>
   <section id="tools-summary" class="tasks-kpi tools-kpi" aria-label="当前范围概览" data-en-aria-label="Range summary"></section>
   <p id="tools-coverage" class="muted tools-note" hidden></p>
@@ -75,7 +75,7 @@ export function createDesktopTools(deps) {
 
   function mount() {
     if (byId("tools-title")) return;
-    mountMarkup("tools", markup);
+    mountMarkup("tools", markup(deps.isGuest()));
     dates.mount();
   }
 
@@ -148,8 +148,10 @@ export function createDesktopTools(deps) {
     dates.render(data.range);
     byId("tools-title").textContent = tx("工具与技能", "Tools & skills");
     const diagBtn = byId("tools-diagnose");
-    diagBtn.setAttribute("aria-pressed", String(diagnose));
-    diagBtn.textContent = diagnose ? tx("收起诊断", "Hide diagnostics") : tx("用量诊断", "Run diagnostics");
+    if (diagBtn) {
+      diagBtn.setAttribute("aria-pressed", String(diagnose));
+      diagBtn.textContent = diagnose ? tx("收起诊断", "Hide diagnostics") : tx("用量诊断", "Run diagnostics");
+    }
 
     const deviceSelect = byId("tools-device");
     const devices = data?.filters?.devices ?? [];

@@ -86,15 +86,16 @@ dashboard can also read matching logs within a size limit for a timeline and cat
 
 ## Tools and skills
 
-Administrators can open **Tools & skills** (`#tools`) on desktop or tap **Tools** in the
-bottom bar on a phone. Desktop uses the shared date range. Choose today,
+After signing in, open **Tools & skills** (`#tools`) on desktop or tap **Tools** in the
+bottom bar on a phone. Guests can browse rankings and details with the original tool,
+MCP server and skill names. Desktop uses the shared date range. Choose today,
 yesterday, the last 7, 30 or 90 days, or a custom range of up to 90 days including both dates.
 The arrows move by the length of the selected period. On a phone, choose the last 7, 30 or 90 days.
 Both views support device and agent filters and exclude hidden devices.
 
 On a phone, tap a row to expand its metrics. Under an MCP server, tap a tool for its
 individual results. If coverage is incomplete, tap the session count to check for missing
-local or remote logs. Diagnostics and optimization impact are available on desktop only.
+local or remote logs. Only administrators on desktop can run diagnostics and review optimization impact.
 
 - **Usage breakdown**: shown first on the page, switching between **MCP**, **Skills**, and **Built-in**. MCP servers expand to show individual tools with call counts, errors, retries, byte totals, P90 size, and top-5 share. Skills combine explicit and inferred calls. Associated request tokens overlap across tools and are not summed into ledger totals.
 - **Run diagnostics**: runs local rule checks on demand when clicked, showing hit counts and highest priority across four categories (**MCP efficiency**, **Cache & context**, **Extract to Skills**, and **Model tiering**). Click a hit category to expand its cards with color-coded High / Medium / Low priority badges. View sessions opens matching ledger sessions in the selected range; items can be marked tried or permanently dismissed (recoverable under **Dismissed**), and older resolved findings are not resurfaced when recent sessions are clean.

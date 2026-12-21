@@ -18,6 +18,7 @@ load_instance() {
     ACCESS_CONFIGURED=false
     TRUSTED_PROXY=false
     EXTERNAL_API=false
+    ALLOW_ANONYMOUS=false
     AUTO_REFRESH_SECONDS=0
     SVC_CTL=/usr/local/bin/svc-ctl
 
@@ -44,6 +45,7 @@ load_instance() {
                 AIUSAGE_DASHBOARD_ORIGIN) PUBLIC_URL="$value" ;;
                 AIUSAGE_DASHBOARD_TRUSTED_PROXY) TRUSTED_PROXY="${value:-$TRUSTED_PROXY}" ;;
                 AIUSAGE_DASHBOARD_EXTERNAL_API) EXTERNAL_API="${value:-$EXTERNAL_API}" ;;
+                AIUSAGE_DASHBOARD_ALLOW_ANONYMOUS) ALLOW_ANONYMOUS="${value:-false}" ;;
                 AIUSAGE_DASHBOARD_AUTO_REFRESH_SECONDS) AUTO_REFRESH_SECONDS="${value:-$AUTO_REFRESH_SECONDS}" ;;
                 AIUSAGE_TUNNEL_MODE) TUNNEL_MODE="${value:-$TUNNEL_MODE}" ;;
                 AIUSAGE_TUNNEL_NAME) TUNNEL_NAME="$value" ;;
@@ -72,7 +74,7 @@ load_instance() {
             return 1
         fi
     done
-    for value in "$ACCESS_CONFIGURED" "$TRUSTED_PROXY" "$EXTERNAL_API"; do
+    for value in "$ACCESS_CONFIGURED" "$TRUSTED_PROXY" "$EXTERNAL_API" "$ALLOW_ANONYMOUS"; do
         if [[ "$value" != true && "$value" != false ]]; then
             log_error "Expected true or false for instance switches in $file."
             return 1
@@ -132,6 +134,7 @@ dashboard_args() {
     if [[ -n "$PUBLIC_URL" ]]; then args+=(--origin "$PUBLIC_URL"); fi
     if [[ "$TRUSTED_PROXY" == true ]]; then args+=(--trusted-proxy); fi
     if [[ "$EXTERNAL_API" == true ]]; then args+=(--enable-external-api); fi
+    if [[ "$ALLOW_ANONYMOUS" == true ]]; then args+=(--allow-anonymous); fi
     if [[ "$AUTO_REFRESH_SECONDS" != 0 ]]; then args+=(--auto-refresh-seconds "$AUTO_REFRESH_SECONDS"); fi
 }
 

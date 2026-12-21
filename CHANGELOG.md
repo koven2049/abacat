@@ -2,6 +2,11 @@
 
 [简体中文](docs/CHANGELOG.zh.md)
 
+## 1.1.1 - 2026-12-21
+
+- Guests can view tool and skill rankings on desktop and mobile, including original tool, MCP server and skill names.
+- Set `AIUSAGE_DASHBOARD_ALLOW_ANONYMOUS=true` to enable read-only guest access on a managed dashboard. It is off by default.
+
 ## 1.1.0 - 2026-12-21
 
 - Compare token use by task and project. Review sessions, correct categories, merge projects and hide private titles. Project names and session titles can be synced separately over trusted SSH.

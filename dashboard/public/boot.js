@@ -1,5 +1,5 @@
 const guest = document.documentElement.dataset.initialSession === "guest";
-if (guest && !["", "#usage", "#sessions", "#tasks", "#prices", "#mobile"].includes(location.hash)) {
+if (guest && !["", "#usage", "#sessions", "#tools", "#tasks", "#prices", "#mobile"].includes(location.hash)) {
   history.replaceState(null, "", "#usage");
 }
 const management = !guest && ["#settings", "#sources"].includes(location.hash);
@@ -11,7 +11,7 @@ const mobile = mobileRoute();
 window.addEventListener("hashchange", () => {
   if (mobile !== mobileRoute()) location.reload();
 });
-const subView = !mobile && !management && (location.hash === "#tasks" ? "tasks" : !guest && location.hash === "#tools" ? "tools" : "");
+const subView = !mobile && !management && (location.hash === "#tasks" ? "tasks" : location.hash === "#tools" ? "tools" : "");
 const view = mobile ? "mobile" : management ? "manage-entry" : location.hash === "#prices" ? "prices" : subView || "usage";
 const root = document.documentElement.dataset.assetPrefix;
 const stylesheet = document.createElement("link");
@@ -82,7 +82,7 @@ function prepare(hash, locale, filters) {
     }
   } else if (hash === "#sources") {
     if (!guest) start("/sources");
-  } else if (hash === "#tools" && !guest) {
+  } else if (hash === "#tools") {
     start("/tools?" + range);
     preload("desktop-tools.mjs");
   } else if (hash === "#tasks") {

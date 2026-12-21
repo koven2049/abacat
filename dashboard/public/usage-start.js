@@ -17,7 +17,7 @@ function controlPosition(element) {
 export async function startDashboard(requests, appearance, { prepare, dateFilter }) {
   initialRequests = requests;
   const guest = settings.dataset.initialSession === "guest";
-  const interactiveRoute = (hash) => (guest ? ["#prices", "#sessions", "#tasks", "#mobile"]
+  const interactiveRoute = (hash) => (guest ? ["#prices", "#sessions", "#tools", "#tasks", "#mobile"]
     : ["#prices", "#sources", "#settings", "#sessions", "#tools", "#tasks", "#mobile"]).includes(hash);
   const view = byId("usage");
   const listeners = new AbortController();

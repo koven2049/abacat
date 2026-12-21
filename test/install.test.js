@@ -1318,6 +1318,22 @@ function dashboardFixture(t) {
   ` + code) };
 }
 
+test("managed dashboard enables anonymous sign-in only on explicit opt-in", { skip }, (t) => {
+  const { home, script } = dashboardFixture(t);
+  const file = path.join(home, "config", "instance.env");
+  const run = () => script('dashboard_args; printf "%s\\n" "${args[@]}"');
+  for (const value of [undefined, "", "false", "true"]) {
+    if (value !== undefined) fs.writeFileSync(file, `AIUSAGE_DASHBOARD_ALLOW_ANONYMOUS=${value}\n`);
+    const result = run();
+    assert.equal(result.status, 0, result.stderr);
+    const args = result.stdout.trim().split("\n");
+    assert.equal(args.includes("--allow-anonymous"), value === "true");
+    assert.ok(!args.includes("--enable-external-api"));
+  }
+  fs.writeFileSync(file, "AIUSAGE_DASHBOARD_ALLOW_ANONYMOUS=yes\n");
+  assert.notEqual(run().status, 0);
+});
+
 test("one account config drives the listener and existing tunnel without changing DNS", { skip }, (t) => {
   const { home, script } = dashboardFixture(t);
   const config = path.join(home, ".ai", "aiusage");

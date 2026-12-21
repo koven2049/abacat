@@ -49,6 +49,7 @@ then run `./manage.sh init` from the checkout to register the tunnel job.
 | `AIUSAGE_CLOUDFLARE_ACCESS_CONFIGURED` | Set to `true` after configuring Access for public browser traffic. |
 | `AIUSAGE_DASHBOARD_TRUSTED_PROXY` | Accept client IPs from the trusted Cloudflare proxy. Default off. |
 | `AIUSAGE_DASHBOARD_EXTERNAL_API` | Initial read-only API setting. The saved Manage switch takes precedence. |
+| `AIUSAGE_DASHBOARD_ALLOW_ANONYMOUS` | Set to `true` to let anyone who can reach the dashboard sign in as a read-only guest. Guests can see usage, sessions, prices and rankings with original tool, MCP server and skill names. Admin controls still require a password. Default off. |
 | `AIUSAGE_DASHBOARD_AUTO_REFRESH_SECONDS` | Usage refresh interval in seconds. Use a value from 5 to 86400, or `0` to disable. |
 | `AIUSAGE_SVC_CTL` | Absolute path to the `svc-ctl` helper for system jobs. |
 

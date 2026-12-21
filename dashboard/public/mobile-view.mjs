@@ -593,7 +593,6 @@ export function createMobileView({ screen, sheet, state: s, t, api, language, cl
     for (const [key, symbol, label] of [["overview", "overview", t("概览", "Overview")],
       ["details", "detail", t("明细", "Details")], ["sessions", "sessions", t("会话", "Sessions")],
       ["tools", "tools", t("工具", "Tools")], ["ambient", "monitor", t("看板", "Display")]]) {
-      if (key === "tools" && !s.tools) continue;
       const button = control(key === "sessions" ? "session-list" : key, null, "", icon(symbol), label);
       if (s.page === key) button.setAttribute("aria-current", "page");
       nav.append(button);

@@ -4,8 +4,7 @@ function mobileState() {
   return {
     device: "", page: "overview", section: "tokens", group: "model",
     selected: null, tailExpanded: false, sessionFilter: null, sessionPeriod: null,
-    tools: document.documentElement.dataset.initialSession === "active"
-      ? { preset: "30d", device: "", agent: "", tab: "mcpServers" } : null,
+    tools: { preset: "30d", device: "", agent: "", tab: "mcpServers" },
     rank: preference("rank", ["agent", "model"], "agent"),
     period: preference("trend", ["today", "24h", "7d", "30d"], "today"),
     metric: "totalTokens", displayMetric: "totalTokens", ambient: false,
@@ -165,7 +164,7 @@ function createMobileDashboard({ main, path, state, api, t, language, notify, is
       case "retry-wake": return wake(true);
       case "overview": case "details": case "session-list": case "tools": {
         const page = key === "session-list" ? "sessions" : key;
-        if (state.page === page || (page === "tools" && !state.tools)) return;
+        if (state.page === page) return;
         closeSheet();
         if (page === "sessions") state.sessionFilter = null;
         state.page = page;

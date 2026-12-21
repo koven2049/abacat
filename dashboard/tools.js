@@ -16,12 +16,16 @@ const { HttpError } = require("./http.js");
 const selectors = new Set(["preset", "from", "to", "device", "agent", "project", "diagnose", "format"]);
 const dayMs = 86_400_000;
 
-function parseSelection(params, now) {
+function parseSelection(params, now, guest) {
   const invalid = new HttpError(400, "请选择有效的工具分析范围。");
   if ([...params.keys()].some((key) => !selectors.has(key) || params.getAll(key).length !== 1)) throw invalid;
   const { from, to, device, agent, project, diagnose, format } = Object.fromEntries(params);
-  const mobile = format === "mobile";
-  if ((format !== undefined && !mobile) || (mobile && (diagnose === "1" || project !== undefined))) throw invalid;
+  if (format !== undefined && format !== "mobile") throw invalid;
+  const rankingsOnly = guest || format === "mobile";
+  if (rankingsOnly && (diagnose === "1" || project !== undefined)) {
+    if (guest) throw new HttpError(403, "匿名模式下不允许此操作。");
+    throw invalid;
+  }
   const preset = params.get("preset") ?? (from === undefined && to === undefined ? "30d" : undefined);
   if (device !== undefined && !/^[\w.@:-]{1,160}$/.test(device)) throw invalid;
   if (agent !== undefined && !/^[\w-]{1,64}$/.test(agent)) throw invalid;
@@ -35,7 +39,7 @@ function parseSelection(params, now) {
     throw invalid;
   }
   return { preset: preset ?? null, from: period.from, to: period.to, device, agent, project,
-    diagnose: diagnose === "1", mobile, bounds };
+    diagnose: diagnose === "1", rankingsOnly, bounds };
 }
 
 function readSkillEvents(db, deviceId, bounds) {
@@ -52,8 +56,8 @@ function readSkillEvents(db, deviceId, bounds) {
 function querySessions(sel, options) {
   const params = new URLSearchParams({ from: sel.from, to: sel.to });
   if (sel.device) params.set("device", sel.device);
-  return readSessions(params, { ...options, includeScope: true, includeTasks: !sel.mobile,
-    includeToolPeers: true, includeLastSync: !sel.mobile });
+  return readSessions(params, { ...options, includeScope: true, includeTasks: !sel.rankingsOnly,
+    includeToolPeers: true, includeLastSync: !sel.rankingsOnly });
 }
 
 // Resolve child sessions like the task view, including project merges and manual categories.
@@ -75,7 +79,7 @@ function applyOverrides(meta, overrides) {
 
 function reportData(sel, fullData, overrides) {
   let taskMeta, localId = null;
-  if (!sel.mobile) {
+  if (!sel.rankingsOnly) {
     taskMeta = new Map();
     localId = readMetadata(sel, taskMeta, fullData.taskSessions, true);
     applyOverrides(taskMeta, overrides);
@@ -83,11 +87,11 @@ function reportData(sel, fullData, overrides) {
   const visible = new Set(fullData.scope.devices.map(device => device.id)
     .filter(id => !sel.device || id === sel.device));
   const result = { localId, visible, taskMeta, sessions: new Map(), calls: [], skillEvents: [] };
-  if ((!sel.mobile && !visible.has(localId) && !fullData.toolPeers.length) ||
+  if ((!sel.rankingsOnly && !visible.has(localId) && !fullData.toolPeers.length) ||
       !fs.statSync(dbPath(), { throwIfNoEntry: false })?.size) return result;
   const db = openLedger(false);
   try {
-    if (sel.mobile) {
+    if (sel.rankingsOnly) {
       localId = db.prepare("SELECT ledger_id FROM identity").get()?.ledger_id ?? null;
       result.localId = localId;
     }
@@ -144,7 +148,7 @@ function impactWindows(actions, now) {
   return windows;
 }
 
-function mobileRankings({ mcpServers, skills, builtins }) {
+function compactRankings({ mcpServers, skills, builtins }) {
   const compact = ({ sessionKeys, agents, ...row }) => row;
   return {
     mcpServers: mcpServers.map(({ tools, ...server }) => ({ ...compact(server), tools: tools.map(compact) })),
@@ -155,10 +159,10 @@ function mobileRankings({ mcpServers, skills, builtins }) {
 
 function toolsReport(params, options = {}) {
   const { now = Date.now(), dataDir } = options;
-  const sel = parseSelection(params, now);
+  const sel = parseSelection(params, now, options.guest);
   const queryOptions = { ...options, now };
   const fullData = querySessions(sel, queryOptions);
-  const overrides = sel.mobile ? null : readTaskOverrides(dataDir);
+  const overrides = sel.rankingsOnly ? null : readTaskOverrides(dataDir);
   const data = reportData(sel, fullData, overrides);
   const { taskMeta, localId } = data;
   const devices = fullData.scope.devices.map(({ id, name }) => ({ id, name }));
@@ -213,7 +217,7 @@ function toolsReport(params, options = {}) {
     skills: rankings.skills.length,
     totalTokens: rangeSessions.reduce((sum, s) => sum + s.totalTokens, 0),
   };
-  if (sel.mobile) return { range, filters, coverage, summary, rankings: mobileRankings(rankings) };
+  if (sel.rankingsOnly) return { range, filters, coverage, summary, rankings: compactRankings(rankings) };
 
   const actions = scopedActions(readToolActions(dataDir), sel, data, overrides);
   const recommendations = sel.diagnose

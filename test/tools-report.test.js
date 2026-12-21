@@ -42,7 +42,7 @@ function addPeerWithTools(db) {
   storePeerTools(db, peer, report, [1, localDay(new Date(now)), sessions, calls, skills]);
 }
 
-function fixture(t, { peerTools = false, ages = [0, 10, 89, 90] } = {}) {
+function fixture(t, { peerTools = false, ages = [0, 10, 89, 90], guest = false } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "abacat-tools-report-"));
   const prior = { HOME: process.env.HOME, AIUSAGE_LEDGER_DB: process.env.AIUSAGE_LEDGER_DB };
   process.env.HOME = dir;
@@ -86,7 +86,7 @@ function fixture(t, { peerTools = false, ages = [0, 10, 89, 90] } = {}) {
       sessionUsage: [{ key: "a".repeat(32), model: null, lastActive: now, totalTokens: 200,
         outputTokens: 50, requests: 1, costUSD: null, costPartial: true,
         cache: { input: 150, read: 0, write: 0, savedUSD: null, partial: false } }] }] }];
-  const report = (params, prefs = {}) => toolsReport(new URLSearchParams(params), { incoming, dataDir: dir, now, prefs });
+  const report = (params, prefs = {}) => toolsReport(new URLSearchParams(params), { incoming, dataDir: dir, now, prefs, guest });
   return { report, dir, local };
 }
 
@@ -198,6 +198,23 @@ test("mobile tools keep desktop stats across local and peer scopes without diagn
   const desktop = report({ preset: "90d" });
   assert.ok(desktop.filters.projects.some(({ name }) => name === "private-project"));
   assert.equal(desktop.impacts.length, 1);
+});
+
+test("guest rankings preserve names and counts without project, session or optimization details", t => {
+  const { report, dir, local } = fixture(t, { peerTools: true, guest: true });
+  const guest = report({ preset: "7d" });
+  assert.deepEqual(guest, report({ preset: "7d", format: "mobile" }));
+  assert.equal(guest.summary.totalToolCalls, 5);
+  const { mcpServers, builtins, skills } = guest.rankings;
+  assert.equal(mcpServers[0].server, "demo");
+  assert.equal(mcpServers[0].tools[0].name, "demo/read");
+  assert.equal(mcpServers[0].tools[0].calls, 3);
+  assert.equal(builtins[0].name, "exec_command");
+  assert.deepEqual(skills.map(row => row.name).sort(), ["demo-skill", "peer-skill"]);
+  assert.doesNotMatch(JSON.stringify(guest), /sessionKeys|private-project|projects|recommendations|impacts/);
+  assert.equal(report({ preset: "30d", agent: "claude", device: local }).summary.totalToolCalls, 6);
+  assert.equal(report({ preset: "7d" }, { [local]: { hidden: true } }).rankings.mcpServers.length, 0);
+  for (const store of ["tasks.sqlite3", "tools.sqlite3"]) assert.ok(!fs.existsSync(path.join(dir, store)));
 });
 
 test("old markers use independent windows, never widen report totals and can be reset", t => {

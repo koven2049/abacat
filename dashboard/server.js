@@ -214,9 +214,9 @@ function setDevice(file, id, change) {
 // Installers can check every bundled asset before opening a database or a socket.
 function stripGuestDashboard(html) {
   return html
-    .replace(/\s*<a href="#(?:tools|sources|settings)"[^>]*>[^<]*<\/a>/g, "")
+    .replace(/\s*<a href="#(?:sources|settings)"[^>]*>[^<]*<\/a>/g, "")
     .replace(/\s*<button id="phone-qr"[^>]*>[^<]*<\/button>/g, "")
-    .replace(/\s*<section id="(?:tools|sources|settings)"[\s\S]*?<\/section>/g, "");
+    .replace(/\s*<section id="(?:sources|settings)"[\s\S]*?<\/section>/g, "");
 }
 
 function prepareDashboard({ allowAnonymous = false } = {}) {
@@ -594,14 +594,14 @@ function createServer({ dataDir, origin, revision = null, trustedProxy = false, 
         replacer: format === "mobile" && url.searchParams.get("cache") === "counts" ? countsReplacer : undefined,
       });
     }
-    if (isGuest) {
-      throw new HttpError(403, "匿名模式下不允许此操作。");
-    }
     if (method === "GET" && pathname === prefix + "/tools") {
       context.path = pathname;
       const { toolsReport } = require("./tools.js");
-      return json(res, 200, toolsReport(url.searchParams, { ...usageOptions(), dataDir }),
+      return json(res, 200, toolsReport(url.searchParams, { ...usageOptions(), dataDir, guest: isGuest }),
         req.headers["accept-encoding"] ?? "");
+    }
+    if (isGuest) {
+      throw new HttpError(403, "匿名模式下不允许此操作。");
     }
     if (method === "PUT" && pathname === prefix + "/tools/actions") {
       context.path = pathname;

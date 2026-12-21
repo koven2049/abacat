@@ -52,14 +52,18 @@ ledger, an empty or partial result cannot establish absence of usage.
 Use separate credentials for downstream uploads and internal APIs. Keep
 Abacat read tokens scoped to this dashboard.
 
+## Dashboard tool and skill rankings
+
+Signed-in guests can use `GET /api/v1/tools` with or without `format=mobile`. Both return the mobile ranking fields with original tool, MCP server and skill names. Guests can filter by date, device and agent. Requests with `project` or `diagnose=1` and writes to `/tools/actions` return 403.
+
+- `GET /api/v1/tools` returns the full tools, MCP and Skill report for administrators for `preset` (`today`, `yesterday`, `7d`, `30d`, `90d`, default `30d` when dates are omitted) or paired `from`/`to` (up to 90 inclusive days), plus optional `device`, `agent`, `project`, and `diagnose=1`. The desktop dashboard sends the shared date range, initially `7d`. Desktop reports include the latest sync within the selected devices in `range.lastSync` (ISO string or `null`). The response includes `range`, `diagnosed`, `filters`, `coverage`, `summary`, `rankings` and `impacts`; `recommendations` is computed on demand when `diagnose=1`. Coverage separates analyzed ledger sessions from missing local logs and unavailable remote details. Recommendation `sessionKeys` include only navigable sessions in scope. Skill `assocRequests` and `assocTokens` are `null` when attribution is unavailable.
+- Administrators can request `GET /api/v1/tools?format=mobile` with the same date, device and agent filters. The response contains only `range`, `filters` (devices and agents), `coverage`, `summary` and `rankings`. Ranking rows and nested MCP tools omit `sessionKeys` and `agents`. Mobile requests skip diagnostics and impact comparisons and reject `diagnose=1` or `project` with HTTP 400.
+- `PUT /api/v1/tools/actions` requires a same-origin administrator session and accepts `{"key":"<actionKey>","ruleId":"<ruleId>","status":"optimized|dismissed|snoozed|active"}`. When marking a recommendation, return its `deviceId`, `projectKey`, `agent`, `category`, `targetName`, `targetKind` and `cohort` unchanged. Impact comparisons use matching samples over the 30 days before and after each marker independently of the selected dates. Insufficient evidence keeps the verdict at `collecting`.
+
 ## Dashboard price management
 
 These endpoints require an administrator session. Writes must be same-origin.
 The external read-only API does not expose the ledger’s list of unpriced models.
-
-- `GET /api/v1/tools` returns the administrator-only tools, MCP and Skill report for `preset` (`today`, `yesterday`, `7d`, `30d`, `90d`, default `30d` when dates are omitted) or paired `from`/`to` (up to 90 inclusive days), plus optional `device`, `agent`, `project`, and `diagnose=1`. The desktop dashboard sends the shared date range, initially `7d`. Desktop reports include the latest sync within the selected devices in `range.lastSync` (ISO string or `null`). The response includes `range`, `diagnosed`, `filters`, `coverage`, `summary`, `rankings` and `impacts`; `recommendations` is computed on demand when `diagnose=1`. Coverage separates analyzed ledger sessions from missing local logs and unavailable remote details. Recommendation `sessionKeys` include only navigable sessions in scope. Skill `assocRequests` and `assocTokens` are `null` when attribution is unavailable.
-- Administrators can request `GET /api/v1/tools?format=mobile` with the same date, device and agent filters. The response contains only `range`, `filters` (devices and agents), `coverage`, `summary` and `rankings`. Ranking rows and nested MCP tools omit `sessionKeys` and `agents`. Mobile requests skip diagnostics and impact comparisons and reject `diagnose=1` or `project` with HTTP 400.
-- `PUT /api/v1/tools/actions` accepts `{"key":"<actionKey>","ruleId":"<ruleId>","status":"optimized|dismissed|snoozed|active"}`. When marking a recommendation, return its `deviceId`, `projectKey`, `agent`, `category`, `targetName`, `targetKind` and `cohort` unchanged. Impact comparisons use matching samples over the 30 days before and after each marker independently of the selected dates. Insufficient evidence keeps the verdict at `collecting`.
 
 - `GET /api/v1/prices?review=all` includes missing local ledger models in the
   searchable, paginated price list. Use `review=pending` for unpriced entries

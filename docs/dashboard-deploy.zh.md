@@ -46,6 +46,7 @@
 | `AIUSAGE_CLOUDFLARE_ACCESS_CONFIGURED` | 完成浏览器访问的 Access 配置后设为 `true`。 |
 | `AIUSAGE_DASHBOARD_TRUSTED_PROXY` | 允许受信任的 Cloudflare 反代传递客户端 IP，默认关。 |
 | `AIUSAGE_DASHBOARD_EXTERNAL_API` | 只读 API 初始值。「管理」页保存的开关优先。 |
+| `AIUSAGE_DASHBOARD_ALLOW_ANONYMOUS` | 设为 `true` 后，能打开看板的人都可匿名登录，查看用量、会话、工具与技能排行和价格。工具、MCP 服务和技能均显示原名。管理操作仍需密码。默认关闭。 |
 | `AIUSAGE_DASHBOARD_AUTO_REFRESH_SECONDS` | 用量页自动刷新间隔。单位为秒，填 5 至 86400 或填 `0` 关闭。 |
 | `AIUSAGE_SVC_CTL` | 管理系统作业的 `svc-ctl` 可执行文件绝对路径。 |
 

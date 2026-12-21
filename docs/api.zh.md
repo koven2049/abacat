@@ -44,13 +44,17 @@ node report.js daily --json
 新鲜账本的空结果可以表示没有活动。预览或采集不完整时，不能用空结果证明零用量。
 下游上报和内部接口分别使用自己的凭据，账房猫的只读令牌仅用于访问本看板。
 
+## 看板工具与技能排行
+
+匿名登录后可请求 `GET /api/v1/tools`，可选 `format=mobile`。两种请求均返回手机排行字段，保留工具、MCP 服务和技能原名，可按日期、设备和 Agent 筛选。访客传入 `project` 或 `diagnose=1`、写入 `/tools/actions` 时返回 403。
+
+- `GET /api/v1/tools` 向管理员返回完整的工具、MCP 与 Skill 统计。可选 `preset`（`today`、`yesterday`、`7d`、`30d`、`90d`，省略日期时默认 `30d`，电脑看板传入当前共享日期，初始为 `7d`）或成对 `from`/`to`（含首尾最多 90 天），以及 `device`、`agent`、`project` 和 `diagnose=1`。电脑端的 `range.lastSync` 为当前设备范围内最新的同步时间（ISO 字符串，无记录时为 `null`）。响应包含 `range`、`diagnosed`、`filters`、`coverage`、`summary`、`rankings` 与 `impacts`；`recommendations` 仅在传入 `diagnose=1` 时按需计算。覆盖数区分可分析、缺本地记录和缺远端明细的账本会话。建议的 `sessionKeys` 仅包含当前范围内可打开的会话。Skill 缺少关联证据时 `assocRequests` 和 `assocTokens` 为 `null`。
+- 管理员请求 `GET /api/v1/tools?format=mobile` 可获取手机排行。日期、设备和 Agent 筛选与电脑相同。响应只含 `range`、`filters`（设备和 Agent）、`coverage`、`summary` 和 `rankings`。排行及 MCP 子行省略 `sessionKeys` 和 `agents`。手机模式不计算诊断和优化效果，传入 `diagnose=1` 或 `project` 时返回 400。
+- `PUT /api/v1/tools/actions` 需要管理员会话和同源请求，接受 `{"key":"<actionKey>","ruleId":"<ruleId>","status":"optimized|dismissed|snoozed|active"}`。标记时原样传回建议中的 `deviceId`、`projectKey`、`agent`、`category`、`targetName`、`targetKind`、`cohort`。效果追踪独立比较标记前后各 30 天的同类样本。缺少可比样本或直接指标时保持 `collecting`。
+
 ## 看板价格管理
 
 以下接口需要管理员会话，写入还需同源。外部只读 API 不提供账本中的待定价清单。
-
-- `GET /api/v1/tools` 返回管理员专属的工具、MCP 与 Skill 统计。可选 `preset`（`today`、`yesterday`、`7d`、`30d`、`90d`，省略日期时默认 `30d`，电脑看板传入当前共享日期，初始为 `7d`）或成对 `from`/`to`（含首尾最多 90 天），以及 `device`、`agent`、`project` 和 `diagnose=1`。电脑端的 `range.lastSync` 为当前设备范围内最新的同步时间（ISO 字符串，无记录时为 `null`）。响应包含 `range`、`diagnosed`、`filters`、`coverage`、`summary`、`rankings` 与 `impacts`；`recommendations` 仅在传入 `diagnose=1` 时按需计算。覆盖数区分可分析、缺本地记录和缺远端明细的账本会话。建议的 `sessionKeys` 仅包含当前范围内可打开的会话。Skill 缺少关联证据时 `assocRequests` 和 `assocTokens` 为 `null`。
-- 管理员请求 `GET /api/v1/tools?format=mobile` 可获取手机排行。日期、设备和 Agent 筛选与电脑相同。响应只含 `range`、`filters`（设备和 Agent）、`coverage`、`summary` 和 `rankings`。排行及 MCP 子行省略 `sessionKeys` 和 `agents`。手机模式不计算诊断和优化效果，传入 `diagnose=1` 或 `project` 时返回 400。
-- `PUT /api/v1/tools/actions` 接受 `{"key":"<actionKey>","ruleId":"<ruleId>","status":"optimized|dismissed|snoozed|active"}`。标记时原样传回建议中的 `deviceId`、`projectKey`、`agent`、`category`、`targetName`、`targetKind`、`cohort`。效果追踪独立比较标记前后各 30 天的同类样本。缺少可比样本或直接指标时保持 `collecting`。
 
 - `GET /api/v1/prices?review=all` 返回可搜索、分页的价表及本机账本中缺价的模型。
   `review=pending` 只返回待定价项。`review` 对象中的 `detected` 和 `pending` 为筛选前的数量。

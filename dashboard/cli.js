@@ -62,8 +62,9 @@ ${originOption}
 ${dataDirOption}
 ${proxyOption}
   --enable-external-api  Enable scoped bearer-token reads (default: off).
-  --allow-anonymous      Allow read-only guest sign-in for usage, sessions,
-                         prices, and mobile view (default: off).
+  --allow-anonymous      Allow read-only guests to view usage, sessions,
+                         task summaries, prices, and rankings with original
+                         tool, MCP server, and skill names (default: off).
   --auto-refresh-seconds N  Browser refresh interval (0/off or 5–86400).
   --stale-after-seconds N   Mark devices stale after N seconds (default: 7200).
   -h, --help             Show this help.

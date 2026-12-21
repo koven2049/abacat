@@ -1,7 +1,7 @@
 export function startDashboard(requests, appearance, startup = {}) {
   initialRequests = requests;
   const guest = settings.dataset.initialSession === "guest";
-  const allowedIds = guest ? ["usage", "sessions", "tasks", "prices", "mobile"] : ["usage", "sessions", "tools", "tasks", "prices", "sources", "settings", "mobile"];
+  const allowedIds = guest ? ["usage", "sessions", "tools", "tasks", "prices", "mobile"] : ["usage", "sessions", "tools", "tasks", "prices", "sources", "settings", "mobile"];
   const views = allowedIds.map(byId).filter(Boolean);
   const pages = new Map();
   const stylesheets = new Map();
