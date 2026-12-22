@@ -35,7 +35,9 @@ Token、请求和费用取自底层 Agent 日志，同一会话只计一次。�
 
 ## 任务分析元数据
 
-`abacat ledger sync` 在本机根据工作目录或 Git 远程地址识别项目，提取可信的独立标题、用户提问的时间和去重标识，不保存提问与回复原文。默认同步匿名任务统计。采集端可向[指定 SSH 目标](ledger.zh.md#在另一台机器上查看项目名和会话标题)附送项目显示名和独立标题。完整路径和 Git 地址留在本机。
+`abacat ledger sync` 只使用会话中已有的工作目录和仓库地址识别项目。相同目录只有一个已知仓库地址时可合并统计。没有地址或地址冲突时，未标明仓库的会话按目录归类。采集、看板和定时上报都不会读取项目的 `.git`，也无需安装 Git。
+
+账房猫提取可信的独立标题、用户提问的时间和去重标识，不保存提问与回复原文。默认同步匿名任务统计。采集端可向[指定 SSH 目标](ledger.zh.md#在另一台机器上查看项目名和会话标题)附送项目显示名和独立标题。完整路径和 Git 地址留在本机。
 
 Claude Code 优先采用手动标题，其次采用日志中已有且通过首问比对的 `ai-title`。Codex 读取 `session_index.jsonl` 和 `state_*.sqlite` 的线程标题，DSH 只采用 `provider` 来源标题，Kimi 读取 `state.json` 的工作目录和 `turn.prompt`/`turn.steer`，ZCode 读取会话表与 `real_user` 提问，Antigravity 读取会话摘要和 `USER_EXPLICIT` 输入。
 

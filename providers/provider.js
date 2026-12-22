@@ -5,6 +5,8 @@ const os = require("node:os");
 const path = require("node:path");
 const { createHash } = require("node:crypto");
 
+const { isGitPath } = require("../lib/source-paths.js");
+
 const originHash = (origin) => createHash("sha256").update(origin).digest("hex").slice(0, 16);
 
 function logIssue({ source, code, origin, count = 1 }) {
@@ -65,6 +67,7 @@ function sqliteSignature(file) {
 }
 
 async function* walk(dir, filename, onError, isRoot = true) {
+  if (isGitPath(dir)) return;
   let entries;
   try {
     entries = await fs.promises.readdir(dir, { withFileTypes: true });
@@ -75,6 +78,7 @@ async function* walk(dir, filename, onError, isRoot = true) {
     return;
   }
   for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+    if (isGitPath(entry.name)) continue;
     const file = path.join(dir, entry.name);
     if (entry.isDirectory()) yield* walk(file, filename, onError, false);
     else if (entry.isFile() && filename(entry.name)) yield file;

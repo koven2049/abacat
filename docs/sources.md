@@ -44,9 +44,12 @@ agent logs contribute no estimated usage.
 
 ## Task analysis metadata
 
-`abacat ledger sync` also derives local task metadata from the same logs: a project identity from
-the working directory or Git remote, trusted standalone titles, and timestamps and dedupe keys for
-user prompts. Only the project identity, title, category and turn times are stored; prompt and reply
+`abacat ledger sync` identifies projects from working directories and repository URLs in session
+records. Sessions without a URL use the single known URL for that directory, or the directory
+itself when URLs conflict or are missing. Collection, reporting and the dashboard never inspect
+project `.git` files or directories and do not require Git.
+
+Task metadata also includes trusted standalone titles, timestamps and dedupe keys for user prompts. Only the project identity, title, category and turn times are stored; prompt and reply
 text is never stored. Task metadata is anonymous by default. A sender may also share display
 names and standalone titles with a [trusted SSH destination](ledger.md#project-names-and-session-titles-on-another-computer).
 Full paths and Git URLs stay local. Claude Code uses a manual title first, then an existing

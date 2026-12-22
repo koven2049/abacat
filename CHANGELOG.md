@@ -2,6 +2,10 @@
 
 [简体中文](docs/CHANGELOG.zh.md)
 
+## 1.1.6 - 2026-12-22
+
+- Scheduled uploads, collection and the dashboard no longer inspect project Git files. Project grouping uses session metadata.
+
 ## 1.1.5 - 2026-12-22
 
 - New installations include 181 offline pricing entries. Use **Prices → Refresh all** to add bundled rates to an existing cache.

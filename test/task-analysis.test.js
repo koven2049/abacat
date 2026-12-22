@@ -37,10 +37,8 @@ function writeLines(file, rows) {
   fs.writeFileSync(file, rows.map((row) => JSON.stringify(row)).join("\n") + "\n");
 }
 
-function gitDir(dir, remote) {
-  fs.mkdirSync(path.join(dir, ".git"), { recursive: true });
-  fs.writeFileSync(path.join(dir, ".git", "config"), `[remote "origin"]\n\turl = ${remote}\n`);
-}
+const alphaUrl = "git@github.com:example/alpha.git";
+const alphaHttps = "https://github.com/example/alpha.git";
 
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "abacat-tasks-"));
@@ -95,8 +93,6 @@ function seedSessions(t, f) {
   const at = now - 3600_000;
   const alphaLocal = path.join(f.root, "alpha-local");
   const alphaRemote = path.join(f.root, "alpha-remote");
-  gitDir(alphaLocal, "git@github.com:example/alpha.git");
-  gitDir(alphaRemote, "https://github.com/example/alpha.git");
   // Codex main session, one child session, and a ledger-only session.
   writeLines(path.join(f.env.CODEX_HOME, "sessions", "2026", "12", "18", "rollout-main.jsonl"), [
     { timestamp: iso(at - 60_000), type: "session_meta", payload: { id: "s-main", cwd: alphaLocal,
@@ -163,8 +159,8 @@ test("collector derives projects, trusted titles, rounds, child merging and cate
   const local = readLocalTasks(f.db, f.device, bounds);
   const main = local.get(taskKey(f.device, "codex", "s-main"));
   assert.ok(main);
-  assert.equal(main.project, projectInfo(alphaLocal).key);
-  assert.equal(main.project, projectInfo(alphaRemote).key, "same git remote merges two machines");
+  assert.equal(main.project, projectInfo(alphaLocal, alphaUrl).key);
+  assert.equal(main.project, projectInfo(alphaRemote, alphaHttps).key, "same git remote merges two machines");
   assert.equal(main.title, null, "first-prompt Codex title is not trusted");
   assert.equal(main.turns, 2);
   assert.equal(main.category, 1);
@@ -240,7 +236,7 @@ test("task collection retains missing paths and archives without double-counting
   const local = readLocalTasks(f.db, f.device);
   const main = local.get(taskKey(f.device, "codex", "s-main"));
   assert.equal(main.category, 1);
-  assert.equal(main.project, projectInfo(alphaLocal).key);
+  assert.equal(main.project, projectInfo(alphaLocal, alphaUrl).key);
   assert.equal(main.turns, 2);
   assert.ok(local.has(claude));
 
@@ -338,6 +334,70 @@ test("Claude standalone AI titles are backfilled without exposing the first prom
   });
 });
 
+test("collection, reports and both snapshot paths never probe Git metadata", async (t) => {
+  const f = fixture(t);
+  const { now, at, alphaLocal } = seedSessions(t, f);
+  const root = path.join(f.env.CLAUDE_CONFIG_DIR, "projects");
+  for (const name of [".git", ".GiT"]) fs.mkdirSync(path.join(root, name), { recursive: true });
+  const attempts = [];
+  for (const [api, keys] of [[fs, ["statSync", "lstatSync", "readFileSync", "openSync", "existsSync", "readdirSync"]],
+    [fs.promises, ["stat", "lstat", "open", "readFile", "readdir", "opendir"]]]) {
+    for (const key of keys) {
+      const original = api[key];
+      t.mock.method(api, key, function (file, ...args) {
+        if (typeof file === "string" && file.split(path.sep).some(part => part.toLowerCase() === ".git")) {
+          attempts.push(key);
+          throw Error("Unexpected Git metadata access");
+        }
+        return original.call(this, file, ...args);
+      });
+    }
+  }
+  await syncTaskHistory(f.db, { now });
+  const { walk } = require("../providers/provider.js");
+  for await (const _ of walk(path.join(root, ".git"), () => true)) assert.fail("read a Git directory");
+  for (const reader of ["pi", "dsh"]) {
+    assert.deepEqual(require("../lib/" + reader + "-usage.js").sessionFiles(root), reader === "pi"
+      ? [path.join(root, "-alpha", "s-claude.jsonl")] : []);
+  }
+  const local = readLocalTasks(f.db, f.device);
+  const claude = local.get(taskKey(f.device, "claude", "s-claude"));
+  assert.equal(claude.project, projectInfo(alphaLocal, alphaUrl).key);
+  const rows = taskSnapshot(f.db, { now });
+  assert.equal(rows.find(r => r.key === claude.key).project, claude.project);
+  assert.equal(taskNames(f.db, rows).projects[claude.project], "alpha");
+  assert(!JSON.stringify(rows).includes(alphaLocal));
+  assert(!JSON.stringify(rows).includes("github.com"));
+  assert.deepEqual(attempts, []);
+
+  const home = process.env.CODEX_HOME;
+  try {
+    process.env.CODEX_HOME = path.join(root, ".git");
+    await syncTaskHistory(f.db, { now, sources: [] });
+    taskNames(f.db, rows);
+  } finally {
+    process.env.CODEX_HOME = home;
+  }
+  assert.deepEqual(attempts, []);
+
+  // Conflicting repository hints in one directory must not merge unrelated work.
+  f.db.prepare(`INSERT INTO task_sessions
+    (file_id, source, session, cwd, git_url, first_at, last_at) VALUES (?,?,?,?,?,?,?)`)
+    .run("later", "codex", "other", alphaLocal, "https://example.com/other", at, at);
+  const conflict = taskSnapshot(f.db, { now });
+  const fallback = conflict.find(r => r.key === claude.key);
+  assert.equal(fallback.projectKind, "dir");
+  assert.equal(fallback.project, projectInfo(alphaLocal).key);
+  assert.equal(conflict.find(r => r.key === taskKey(f.device, "codex", "s-main")).project, claude.project);
+  f.db.exec("UPDATE task_sessions SET name_flags=0 WHERE source='codex'");
+  const hidden = taskSnapshot(f.db, { now }).find(r => r.key === claude.key);
+  assert.equal(hidden.projectKind, "dir");
+  const visible = taskNames(f.db, [hidden]);
+  assert.equal(visible.projects[hidden.project], "alpha-local");
+  assert.equal(visible.titles[claude.key], claude.title);
+  assert.deepEqual(attempts, []);
+});
+
 test("task names use only matching local snapshot entries and keep ordinary metadata anonymous", async (t) => {
   const f = fixture(t);
   const { now, at, alphaLocal, alphaRemote } = seedSessions(t, f);
@@ -361,7 +421,7 @@ test("task names use only matching local snapshot entries and keep ordinary meta
   const snapshot = taskSnapshot(f.db, { now });
   const before = JSON.stringify(snapshot);
   const id = (source, session) => taskKey(f.device, source, session);
-  const project = projectInfo(alphaLocal).key;
+  const project = projectInfo(alphaLocal, alphaUrl).key;
   const entries = snapshot.filter((row) => row.key !== id("codex", "s-main"));
   const mismatched = entries.find((row) => row.key === id("codex", "s-other"));
   entries.splice(entries.indexOf(mismatched), 1, { ...mismatched, project });
@@ -603,8 +663,8 @@ test("task snapshot syncs desensitized metadata, merges projects and stays idemp
   const f = fixture(t);
   const { now, at, alphaLocal, alphaRemote } = seedSessions(t, f);
   await syncTaskHistory(f.db, { now });
-  const localKey = projectInfo(alphaLocal).key;
-  assert.equal(localKey, projectInfo(alphaRemote).key);
+  const localKey = projectInfo(alphaLocal, alphaUrl).key;
+  assert.equal(localKey, projectInfo(alphaRemote, alphaHttps).key);
 
   // Peer ledger: same git remote, different directory name, local title not sent.
   const peerFile = path.join(f.root, "peer.sqlite3");
