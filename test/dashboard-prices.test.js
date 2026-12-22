@@ -177,6 +177,40 @@ test("lists exact local keys and preserves existing rate variants and provenance
   assert.match(cli, /Cache \(Manual override, reference https:\/\/example\.com\/pricing\)/);
 });
 
+test("a fresh offline dashboard has complete rates, labeled estimates and working links", (t) => {
+  const { cacheFile, read } = fixture(t);
+  const seed = require("../lib/pricing-cache.json");
+  const { pricingTable, resolvePriceKey, modelRates } = require("../lib/ledger-calc.js");
+  const table = pricingTable(seed);
+  assert.equal(table.size, Object.keys(seed).length);
+  const byName = new Map();
+  for (let offset = 0; offset < table.size; offset += 40) {
+    const page = listPrices({ review: "all", limit: 40, offset });
+    assert.equal(page.total, table.size);
+    for (const item of page.items) {
+      assert.ok(Number.isFinite(item.rates.input) && Number.isFinite(item.rates.output), item.model);
+      byName.set(item.model, item);
+    }
+  }
+  assert.equal(byName.size, table.size);
+  assert.equal(fs.existsSync(cacheFile), false);
+  for (const model of ["kimi-k2.7-code-highspeed", "ox-alpha", "stealth/ox-alpha"]) {
+    assert.equal(byName.get(model).manual, true);
+    assert.ok(byName.get(model).estimatedModel);
+  }
+  assert.equal(byName.get("auto").aliasOf, "qwen3.6-plus");
+  assert.equal(byName.get("codex-auto-review").aliasOf, "gpt-5.3-codex-spark");
+  assert.equal(byName.get("kimi-code/k3.1-pro").needsPrice, true);
+  assert.equal(resolvePriceKey(table, "glm-5", "zai"), "zai/glm-5");
+  assert.equal(resolvePriceKey(table, "kimi-k2.6", "moonshot"), "moonshot/kimi-k2.6");
+  const sol = table.get("gpt-6.2-sol");
+  assert.equal(modelRates(sol, 272000, "priority").input, 4e-6);
+  assert.equal(modelRates(sol, 272001, "priority").input, 8e-6);
+  updatePrice("qwen3.6-plus", { input: 8, output: 12 });
+  assert.equal(read().auto.input_cost_per_token, 8e-6);
+  assert.equal(read().auto.price_alias, "qwen3.6-plus");
+});
+
 test("creates a custom exact price using the seed and rejects invalid writes", (t) => {
   const { cacheFile, read, env } = fixture(t);
   const seeded = listPrices({ q: "glm-5.3" });

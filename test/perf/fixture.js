@@ -261,7 +261,10 @@ async function serve(checkout, time, demo) {
   fs.mkdirSync(path.dirname(cache), { recursive: true });
   fs.copyFileSync(path.join(checkout, "lib/pricing-cache.json"), cache);
   if (demo) {
-    const catalog = JSON.parse(fs.readFileSync(cache, "utf8"));
+    // Only the two example rows should need review in the guided edit flow.
+    const { isFallback } = require("../../lib/pricing.js");
+    const catalog = Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(cache, "utf8")))
+      .filter(([, entry]) => !isFallback(entry)));
     const { isPriceModel } = require("../../lib/update-price.js");
     for (const [model, price] of Object.entries(demoPrices)) {
       if (isPriceModel(model)) catalog[model] ??= price;

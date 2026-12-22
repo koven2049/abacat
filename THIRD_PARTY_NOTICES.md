@@ -1,9 +1,12 @@
 # Third-party notices
 
-The base rates for `claude-fable-5` in the included price seed match LiteLLM's
+The bundled price table includes selected rates from the
+[LiteLLM catalog at `d72be33`](https://github.com/BerriAI/litellm/blob/d72be3331a65d61fbbc286a91ffda9a44a1deb56/model_prices_and_context_window.json).
+The base rates for `claude-fable-5` match LiteLLM's
 [model catalog at `3b40ac9`](https://github.com/BerriAI/litellm/blob/3b40ac987fb4fe08061b67dda91b286dc41bee28/model_prices_and_context_window.json).
 The catalog outside LiteLLM's enterprise directory is MIT-licensed, copyright
-© 2023 Berri AI. See the [upstream license](https://github.com/BerriAI/litellm/blob/3b40ac987fb4fe08061b67dda91b286dc41bee28/LICENSE).
+© 2023 Berri AI. The MIT permission notice and warranty disclaimer in
+[LICENSE](LICENSE) also apply to these rates. See the [upstream license](https://github.com/BerriAI/litellm/blob/d72be3331a65d61fbbc286a91ffda9a44a1deb56/LICENSE).
 Abacat extracts rates into its own format and carries local, labeled estimates.
 
 Earlier aiusage revisions bundled `ccusage` and `@ccusage/codex` under the MIT

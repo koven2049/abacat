@@ -87,22 +87,30 @@ const widgetAgentNames = new Map([
 ]);
 
 // A bare identifier can still contain a private name, so accept only public model families and variants.
-const gptVariants = new Set(["", "mini", "nano", "pro", "turbo", "sol", "luna", "astra",
+const gptVariants = new Set(["", "mini", "nano", "pro", "turbo", "sol", "luna", "astra", "terra",
   "codex", "codex-max", "codex-mini", "codex-spark"]);
 const otherWidgetModels = [
-  /^gemini-\d{1,2}(?:\.\d{1,2})?-(?:flash(?:-lite)?|pro|neon|argon(?:-trial)?|hydrogen)(?:-preview|-n)?$/,
+  /^gemini-\d{1,2}(?:\.\d{1,2})?-(?:flash(?:-lite)?|pro|neon|argon(?:-trial)?|hydrogen|carbon)(?:-preview|-n)?$/,
   /^gemini-(?:pro-orchestrator-(?:g1-pro|neon)|flash-worker-agy)$/,
-  /^deepseek-(?:chat|reasoner|flash|r\d{1,2}|v\d{1,2}(?:\.\d{1,2})?(?:-pro|-flash)?)$/,
-  /^(?:glm-|qwen)\d{1,2}(?:\.\d{1,2})?(?:-flash|-plus|-max|-coder)?$/,
-  /^(?:kimi-(?:for-coding|k\d{1,2}(?:\.\d{1,2})?(?:-thinking)?)|daimon-kimi-code)$/,
+  /^(?:gemini-3\.1-pro-preview-customtools|3\.1-flash-lite-05-2026)$/,
+  /^deepseek-(?:chat|coder|reasoner|flash|r\d{1,2}|v\d{1,2}(?:\.\d{1,2})?(?:-pro|-flash)?)$/,
+  /^(?:zai\/)?glm-\d{1,2}(?:\.\d{1,2})?(?:-flash|-plus|-max|-coder|-code|-turbo|-airx?|-x)?$/,
+  /^(?:dashscope\/)?qwen\d{1,2}(?:\.\d{1,2})?(?:-flash|-plus|-max|-coder)?$/,
+  /^dashscope\/qwen(?:-coder|-turbo|-max|3-next-80b-a3b-(?:instruct|thinking))$/,
+  /^(?:kimi-(?:for-coding|k\d{1,2}(?:\.\d{1,2})?(?:-thinking|-(?:code|pro)(?:-highspeed)?)?)|daimon-kimi-code)$/,
   /^k\d{1,2}(?:d\d{1,2})?-(?:agent(?:-swarm)?|preview)$/,
+  /^(?:k3|k3\.1-pro|kimi-code\/k3\.1-pro|auto|codex-auto-review|(?:stealth\/)?ox-alpha)$/,
+  /^minimax-m\d{1,2}(?:\.\d{1,2})?(?:-lightning|-flash)?$/,
+  /^mistral\/(?:codestral-(?:2508|latest)|devstral-(?:(?:small|medium)-)?latest)$/,
+  /^mistral\/mistral-(?:large-4|medium-3|small-latest|5-(?:flash|nano))$/,
+  /^xai\/grok-(?:4\.\d{1,2}|build-(?:0\.1|latest))$/,
   /^o[1-9](?:-mini|-pro)?$/,
 ];
 
 function widgetModelName(name) {
   if (name !== name.trim() || !/^[a-z0-9][a-z0-9 .\/-]{0,47}$/i.test(name)) return null;
   const id = name.toLowerCase().replace(/^openai\/(?=gpt-)|^anthropic\/(?=claude-)/, "")
-    .replace(/^antigravity\/(?=claude-|gemini-)|^google\/(?=gemini-)|^kimi-code\/(?=kimi-)/, "");
+    .replace(/^antigravity\/(?=claude-|gemini-)|^google\/(?=gemini-)|^(?:kimi-code|moonshot)\/(?=kimi-)/, "");
   const gpt = /^gpt-(\d{1,2}(?:\.\d{1,2}){0,2}o?)(?:[- ]([a-z-]+))?(-20\d{2}-\d{2}-\d{2})?$/.exec(id);
   if (gpt) {
     const [, version, variant = "", release = ""] = gpt;
@@ -110,7 +118,7 @@ function widgetModelName(name) {
     const suffix = /^(mini|nano|pro)$/.test(variant) ? ` ${variant}` : variant ? `-${variant}` : "";
     return `GPT-${version}${suffix}${release}`;
   }
-  const claude = /^claude[- ](haiku|sonnet|opus|fable)[- ](\d{1,2})(?:[.-](\d{1,2}))?(-(high|low|thinking|20\d{6}))?$/.exec(id);
+  const claude = /^claude[- ](haiku|sonnet|opus|fable|mythos)[- ](\d{1,2})(?:[.-](\d{1,2}))?(-(high|low|thinking|20\d{6}))?$/.exec(id);
   if (claude) {
     const [, tier, major, minor, suffix = ""] = claude;
     return `Claude ${tier[0].toUpperCase()}${tier.slice(1)} ${major}${minor ? `.${minor}` : ""}${suffix}`;

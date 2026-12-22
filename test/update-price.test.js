@@ -248,7 +248,7 @@ test("full refresh discovers Codex models from live, archive and retained ledger
     "openai/gpt-90-unpriced": { litellm_provider: "openai" },
     "gpt-80-unpriced": rate(7e-6),
     "gpt-90-retained": rate(4e-6),
-    "qwen3.6-max": rate(8e-6, "dashscope"),
+    "qwen93.6-max": rate(8e-6, "dashscope"),
   });
   const oldLog = codexLog(home, "sessions", "gpt-90-retained");
   ledgerSync();
@@ -256,7 +256,7 @@ test("full refresh discovers Codex models from live, archive and retained ledger
   codexLog(home, "archived_sessions", "gpt-90-archived");
   codexLog(home, "sessions", "gpt-90-live");
   codexLog(home, "sessions", "gpt-90-unpriced");
-  codexLog(home, "sessions", "qwen3.7-max");
+  codexLog(home, "sessions", "qwen93.7-max");
   refresh();
   const updated = prices();
   assert.deepEqual(updated["gpt-90-luna"], corrected);
@@ -265,7 +265,7 @@ test("full refresh discovers Codex models from live, archive and retained ledger
   assert.deepEqual(updated["gpt-90-retained"], rate(4e-6));
   assert.equal(updated["gpt-90-codex"], null);
   assert.equal(updated["gpt-90-unpriced"], null);
-  assert.equal(updated["qwen3.7-max"], null);
+  assert.equal(updated["qwen93.7-max"], null);
 });
 
 test("targeted refresh uses the seed offline and updates just the selected cache key", (t) => {
@@ -307,9 +307,28 @@ test("offline discovery keeps one editable row per local model and excludes plac
   codexLog(home, "sessions", "undefined");
   const result = refreshResult({ seedOnMissing: true });
   assert.equal(result.fetchFailed, true);
-  assert.deepEqual(result.unresolved.map(x => x.toLowerCase()), ["new-preview"]);
-  assert.equal(prices()[result.unresolved[0]], null);
+  const { isFallback } = require("../lib/pricing.js");
+  const estimates = Object.entries(require("../lib/pricing-cache.json")).filter(([, p]) => isFallback(p));
+  assert.deepEqual(result.unresolved.map(x => x.toLowerCase()).sort(),
+    ["new-preview", ...estimates.map(([name]) => name.toLowerCase())].sort());
+  const [preview] = Object.keys(prices()).filter(name => name.toLowerCase() === "new-preview");
+  assert.equal(prices()[preview], null);
   assert.equal(Object.hasOwn(prices(), "undefined"), false);
+});
+
+test("offline backfill of a bundled link installs its target in a sparse cache", (t) => {
+  const seed = require("../lib/pricing-cache.json");
+  const manual = { ...rate(3e-6), manual_price: true };
+  const { refreshResult, prices, fetches } = fixture(t, { "QWEN3.6-PLUS": manual, "ox-alpha": manual });
+  const result = refreshResult({ models: ["auto", "codex-auto-review", "ox-alpha"] });
+  assert.deepEqual(result.unresolved, []);
+  assert.equal(fetches(), 0);
+  assert.deepEqual(prices(), {
+    "QWEN3.6-PLUS": manual, "ox-alpha": manual,
+    auto: { ...rate(3e-6), price_alias: "QWEN3.6-PLUS" },
+    "codex-auto-review": seed["codex-auto-review"],
+    "gpt-5.3-codex-spark": seed["gpt-5.3-codex-spark"],
+  });
 });
 
 test("repeated targeted updates replace a bundled quote with the latest matching rate", (t) => {

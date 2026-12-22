@@ -670,6 +670,7 @@ async function checkPriceReview(page, output) {
   await page.locator('#price-form [type=submit]').click();
   await page.locator("#no-prices").waitFor();
   await filter.click();
+  await page.locator("#price-search").fill("example/preview");
   await page.locator('[data-price-link="example/preview"]').waitFor();
   assert.equal(await filter.isHidden(), true);
   const linked = page.locator("#price-rows tr").filter({ hasText: "example/preview" });

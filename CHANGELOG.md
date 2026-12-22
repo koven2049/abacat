@@ -2,6 +2,12 @@
 
 [简体中文](docs/CHANGELOG.zh.md)
 
+## 1.1.5 - 2026-12-22
+
+- New installations include 181 offline pricing entries. Use **Prices → Refresh all** to add bundled rates to an existing cache.
+- Looking up a linked price offline also loads its target if the cache lacks it.
+- Widget rankings recognize the newly bundled model names.
+
 ## 1.1.4 - 2026-12-22
 
 - Scheduled uploads no longer report that automatic sync is off when the device's schedule is active.

@@ -6,13 +6,19 @@
 
 ## 第一次定价
 
-1. 在「模型价格」点「刷新全部」，扫描本机记录并获取报价。如果仍显示「待定价」，点它查看缺价、
-   费率不全或估价待确认的模型。
+首次安装可离线查看 181 条内置报价，包含不同渠道、版本和估算。升级后已有缓存会继续使用。
+要补入新版报价，在「模型价格」点「刷新全部」。刷新时下载公开价表，在本机匹配模型和提供商，
+无需模型 API Key，也不会向价表来源发送对话或模型列表。
+
+1. 点「待定价」查看缺价、费率不全或估价待确认的模型。
 2. 选「填价格」，按美元／百万 Token 填输入和输出单价，免费填 0，填写后点「保存」。手填价格优先，刷新时保留。
    也可选「关联价格」，核对目标费率后点「确认关联」。关联沿用目标费率，保留原模型名和用量。
    可更改关联，也可保存手填价格来解除。
 3. 将新费率用于历史记录时，点「重算账本」，等到显示「账本重算完成」。客户端已报金额和旧修订保留。
    预演和按范围重算见[重算和回退](ledger.zh.md#重算和回退)。
+
+内置的 `auto` 跟随 `qwen3.6-plus`，`codex-auto-review` 跟随 `gpt-5.3-codex-spark`。
+两项都用于估算。如果实际路由不同，可在「关联价格」中修改。标为「估价待确认」的报价也可手动校正。
 
 <details>
 <summary>价表缓存位置与修复</summary>
@@ -48,6 +54,7 @@
 
 | 来源 | 费率依据 |
 | --- | --- |
+| 离线扩展价表 | [LiteLLM 目录 `d72be33`](https://github.com/BerriAI/litellm/blob/d72be3331a65d61fbbc286a91ffda9a44a1deb56/model_prices_and_context_window.json)，2026-12-22。提供商前缀区分同名模型的不同渠道。 |
 | GPT 系列与生效时间段 | [OpenAI 模型参考](https://developers.openai.com/api/docs/models)和各条目的来源。 |
 | Claude Fable 5 | [LiteLLM 目录 `3b40ac9`](https://github.com/BerriAI/litellm/blob/3b40ac987fb4fe08061b67dda91b286dc41bee28/model_prices_and_context_window.json)，基础费率于 2026-12-10 核对。 |
 | GLM 和 DeepSeek | [智谱模型参考](https://docs.bigmodel.cn/cn/guide/models/text/glm-5.3)和 [DeepSeek 定价](https://api-docs.deepseek.com/quick_start/pricing)，分别于 2026 年 9 月、10 月原始核实。 |

@@ -84,7 +84,8 @@ test("widget hides unsafe winners without promoting the next agent or model", ()
   assert.deepEqual(widgetLeaders([{ ...codex(10, { "gpt-5.4": 10 }), id: "custom-codex-0123456789ab" }, runnerUp]),
     { topAgent: null, topModel: null });
   for (const name of ["/Users/private", "https://private.example", "private/path", "gpt-5-sk-secret-sample",
-    "gpt-5.4\n", "ghp_placeholder", "gpt-6.2-private-project"]) {
+    "gpt-5.4\n", "ghp_placeholder", "gpt-6.2-private-project", "private/glm-5", "zai/glm-5-internal",
+    "xai/grok-private", "mistral/client-latest", "dashscope/qwen3.8-team", "stealth/ox-alpha-private"]) {
     assert.deepEqual(widgetLeaders([codex(10, { [name]: 9, "gpt-5.4": 1 }), runnerUp]),
       { topAgent: { name: "Codex", totalTokens: 10 }, topModel: null });
   }

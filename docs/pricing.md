@@ -9,8 +9,13 @@ separately.
 
 ## First-time pricing
 
-1. In **Prices**, select **Refresh all** to scan local records and fetch quotes.
-   If **Needs pricing** appears, select it to find missing rates, incomplete
+New installations can display 181 offline entries, including provider-specific
+rates, model versions and estimates. Upgrades keep the existing cache. To add
+new entries, choose **Prices → Refresh all**. Abacat downloads the public
+catalog and matches providers and models locally. The catalog request needs
+no model API key and sends no conversation or model list.
+
+1. Select **Needs pricing** to find missing rates, incomplete
    rates or estimates to review.
 2. Select **Set price** to enter input and output rates in USD per million
    tokens. Enter 0 for a free rate and select **Save**. Manual rates take precedence and survive
@@ -21,6 +26,10 @@ separately.
    **Ledger recalculated**. Client-reported charges and past revisions are
    preserved. See [Inspect and recalculate](ledger.md#inspect-and-recalculate)
    for previews and scope filters.
+
+The bundled estimates link `auto` to `qwen3.6-plus` and `codex-auto-review`
+to `gpt-5.3-codex-spark`. Choose **Link** to change the target if your routing
+differs. Review rows marked **Check estimate** before relying on their costs.
 
 <details>
 <summary>Price cache location and recovery</summary>
@@ -68,6 +77,7 @@ described in the entry's `source` when applicable.
 
 | Seed or refresh source | Provenance |
 | --- | --- |
+| Expanded offline rates | [LiteLLM catalog at `d72be33`](https://github.com/BerriAI/litellm/blob/d72be3331a65d61fbbc286a91ffda9a44a1deb56/model_prices_and_context_window.json), 2026-12-22. Provider prefixes distinguish rates for the same model on different services. |
 | GPT family rates and effective schedules | [OpenAI model reference](https://developers.openai.com/api/docs/models) and the source URL on individual entries. |
 | Claude Fable 5 | [LiteLLM catalog at `3b40ac9`](https://github.com/BerriAI/litellm/blob/3b40ac987fb4fe08061b67dda91b286dc41bee28/model_prices_and_context_window.json), base rates checked 2026-12-10. |
 | GLM and DeepSeek seed | [Z.ai model reference](https://docs.bigmodel.cn/cn/guide/models/text/glm-5.3) and [DeepSeek pricing](https://api-docs.deepseek.com/quick_start/pricing), original checks in September and October 2026 respectively. |
