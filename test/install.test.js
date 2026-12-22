@@ -921,6 +921,51 @@ test("dashboard stage preview checks target identity and leaves its local config
   assert.equal(fs.existsSync(stageConfig), false);
 });
 
+test("system dashboard stop checks the exact launchd override and verifies unload", { skip }, t => {
+  const { home, env, run } = sandbox(t);
+  const checkout = dashboardCheckout(home, env);
+  const manager = path.join(checkout, "manage.sh");
+  fs.appendFileSync(path.join(checkout, "dashboard/deploy/user-jobs.sh"), `
+PLIST="$HOME/fixture.plist"
+system_managed() { return 0; }
+recovery_managed() { return 0; }
+rc_read() { rc_reset; }
+rc_launchd_loaded() { [[ -f "$HOME/loaded" ]]; }
+rc_launchd_pid() { return 1; }
+function /bin/launchctl() {
+    [[ "$*" == "print-disabled system" ]] || return 1
+    cat "$HOME/overrides"
+}
+rc_svc_ctl() {
+    case "$1" in
+        isdisabled) echo false ;;
+        disable)
+            echo "$2" >> "$HOME/calls"
+            [[ -f "$HOME/stuck" ]] || rm -f "$HOME/loaded" ;;
+        *) return 1 ;;
+    esac
+}
+`);
+  const overrides = path.join(home, "overrides");
+  const loaded = path.join(home, "loaded");
+  const stuck = path.join(home, "stuck");
+  fs.writeFileSync(loaded, "");
+  fs.writeFileSync(stuck, "");
+  fs.writeFileSync(overrides, 'disabled services = {\n\t"org.aiusage.dashboard" => disabled\n}\n');
+  assert.notEqual(run(manager, "stop").status, 0);
+  fs.unlinkSync(stuck);
+  const stopped = run(manager, "stop");
+  assert.equal(stopped.status, 0, stopped.stderr);
+  assert.equal(run(manager, "stop").status, 0);
+  assert.equal(fs.readFileSync(path.join(home, "calls"), "utf8"), "org.aiusage.dashboard\n".repeat(2));
+  const status = run(manager, "status");
+  assert.equal(status.status, 0, status.stderr);
+  assert.match(status.stdout, /stopped \(intentional\)/);
+  fs.writeFileSync(overrides, '"org.aiusage.dashboard-tunnel" => disabled\n"org.aiusage.dashboard" => enabled\n');
+  assert.notEqual(run(manager, "stop").status, 0);
+  assert.notEqual(run(manager, "status").status, 0);
+});
+
 test("managed upgrades restore code, revision and service state without collecting runtime files", { skip }, t => {
   const { home, env, run } = sandbox(t);
   if (!fs.existsSync("/usr/bin/lockf")) return t.skip("macOS lockf unavailable");
@@ -942,6 +987,10 @@ PLIST="$HOME/fixture.plist"
 uname() { echo Darwin; }
 system_managed() { [[ -f "$PLIST" ]]; }
 rc_launchd_loaded() { [[ ! -f "$HOME/manually-stopped" ]]; }
+function /bin/launchctl() {
+    [[ "$*" == "print-disabled system" ]] || return 1
+    if ! rc_launchd_loaded; then echo '"org.aiusage.dashboard" => true'; fi
+}
 rc_launchd_pid() { if rc_launchd_loaded; then echo 1234; fi; }
 check_port() { return 0; }
 listener_pid() { dashboard_pid; }
@@ -954,8 +1003,7 @@ wait_for_health() {
 }
 rc_svc_ctl() {
     case "$1" in
-        isdisabled)
-            if rc_launchd_loaded; then echo false; else echo true; fi ;;
+        isdisabled) echo false ;;
         kickstart)
             cat "$ROOT/REVISION" >> "$HOME/reload-calls"
             cp "$ROOT/REVISION" "$HOME/running-revision" ;;

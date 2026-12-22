@@ -2,6 +2,11 @@
 
 [简体中文](docs/CHANGELOG.zh.md)
 
+## 1.1.4 - 2026-12-22
+
+- Scheduled uploads no longer report that automatic sync is off when the device's schedule is active.
+- The Mac dashboard now recognizes a stopped boot service even when the service helper misses the system's disabled setting.
+
 ## 1.1.3 - 2026-12-21
 
 - Public demo operators can enable local traffic logs and measure how long pages stay visible. Both features are off by default.

@@ -166,3 +166,80 @@ test("Windows uses the current interactive account and a repeating user task", (
   assert.equal(jobs.status(), false);
   assert.deepEqual(operations, ["status", "enable", "status", "disable", "status"]);
 });
+
+test("the scheduled CLI reports the scheduler status on a successful upload", (t) => {
+  const home = fixture(t);
+  const entry = require.resolve("../lib/linked-jobs.js");
+  const stateDir = path.join(home, ".abacat-device-link");
+  const ledger = path.join(home, "ledger.sqlite3");
+  const ledgerId = "scheduled-cli-ledger";
+  const jobFile = path.join(home, "Library", "LaunchAgents", label + ".plist");
+  const platform = process.platform === "win32" ? "win32" : "darwin";
+  fs.mkdirSync(stateDir, { mode: 0o700 });
+  fs.writeFileSync(path.join(stateDir, "connection.json"), JSON.stringify({
+    version: 1, origin: "https://usage.example.test", ledgerId, ledgerPath: ledger, autoSync: true,
+  }), { mode: 0o600 });
+  fs.writeFileSync(ledger, "");
+
+  if (platform === "darwin") {
+    createJobs({ platform, home, runner: entry, node: process.execPath, uid: 123,
+      execute(_command, [action]) {
+        if (action === "print") {
+          if (!fs.existsSync(jobFile)) throw missing();
+          return "path = " + jobFile;
+        }
+      },
+    }).enable();
+  }
+
+  const preload = path.join(home, "scheduled-cli.cjs");
+  fs.writeFileSync(preload, `
+    const assert = require("node:assert/strict");
+    const path = require("node:path");
+    const { createRequire } = require("node:module");
+    const fromEntry = createRequire(${JSON.stringify(entry)});
+    const available = process.env.ABACAT_TEST_SCHEDULER === "available";
+    Object.defineProperty(process, "platform", { value: ${JSON.stringify(platform)} });
+    require("node:child_process").execFileSync = (command, args, options) => {
+      if (process.platform === "win32") {
+        assert.equal(path.basename(command), "powershell.exe");
+        const input = JSON.parse(options.input);
+        if (input.directory) return "";
+        assert.equal(input.operation, "status");
+        if (available) return "enabled";
+      } else {
+        assert.equal(command, "/bin/launchctl");
+        assert.equal(args[0], "print");
+        if (available) return "path = " + ${JSON.stringify(jobFile)};
+      }
+      throw Error("Scheduler unavailable");
+    };
+    globalThis.fetch = () => { throw Error("Unexpected network access"); };
+    function stub(name, exports) {
+      require.cache[fromEntry.resolve(name)] = { exports };
+    }
+    stub("./linked-vault.js", { createVault: () => ({ unlock: () => ({ passphrase: Buffer.alloc(0) }) }) });
+    stub("./ledger-store.js", {
+      openLedger: () => ({
+        prepare: () => ({ get: () => ({ ledger_id: ${JSON.stringify(ledgerId)} }) }),
+        close() {},
+      }),
+      sync: () => ({}),
+    });
+    stub("./linked-sources.js", { inspectSources: () => [], withLinkedSources: (run) => run() });
+    stub("../dashboard/transfer.js", {
+      pushSnapshot: (_origin, _key, _passphrase, options) => console.log(JSON.stringify(options.autoSync)),
+    });
+  `);
+
+  for (const [scheduler, expected] of [["available", true], ["unavailable", false]]) {
+    const run = spawnSync(process.execPath, ["--disable-warning=ExperimentalWarning", "--require", preload, entry], {
+      env: { HOME: home, USERPROFILE: home, SystemRoot: "C:\\Windows", ABACAT_TEST_SCHEDULER: scheduler },
+      encoding: "utf8",
+      timeout: 10_000,
+    });
+    assert.ifError(run.error);
+    assert.equal(run.status, 0, run.stderr);
+    assert.equal(run.stdout.trim(), String(expected), scheduler);
+  }
+});

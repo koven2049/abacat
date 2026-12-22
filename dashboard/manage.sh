@@ -195,9 +195,24 @@ require_daemon() {
     }
 }
 
+# Older svc-ctl versions miss system overrides stored outside the legacy plist.
+system_disable_state() {
+    local overrides
+    if rc_launchd_loaded "$LABEL"; then
+        echo false
+    elif overrides="$(/bin/launchctl print-disabled system 2>/dev/null)"; then
+        awk -v label="\"$LABEL\"" '
+            $1 == label && $2 == "=>" { disabled = ($3 == "disabled" || $3 == "true") }
+            END { print disabled ? "true" : "false" }
+        ' <<<"$overrides"
+    else
+        rc_svc_ctl isdisabled "$LABEL"
+    fi
+}
+
 is_disabled() {
     if [[ "$RECOVERY_BACKEND" == user_launchd ]]; then ui_user_disabled; return; fi
-    [[ "$(rc_svc_ctl isdisabled "$LABEL" 2>/dev/null)" == true ]]
+    [[ "$(system_disable_state 2>/dev/null)" == true ]]
 }
 
 dashboard_pid() {
@@ -441,7 +456,7 @@ with_installed_manager() (
 managed_release_state() {
     local disabled
     if [[ "$RECOVERY_BACKEND" == launchd ]]; then
-        disabled="$(rc_svc_ctl isdisabled "$LABEL")" || return 1
+        disabled="$(system_disable_state)" || return 1
         if [[ "$disabled" == true ]] && ! rc_launchd_loaded "$LABEL"; then
             printf 'stopped\n'
             return 0
