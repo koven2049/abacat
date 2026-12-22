@@ -221,7 +221,8 @@ function stripGuestDashboard(html) {
 
 function prepareDashboard({ allowAnonymous = false } = {}) {
   const assetHash = createHash("sha256");
-  const bootstrap = fs.readFileSync(path.join(publicDir, "boot.js"), "utf8");
+  // HTML normalizes CRLF and lone CR before the browser checks the inline script's CSP hash.
+  const bootstrap = fs.readFileSync(path.join(publicDir, "boot.js"), "utf8").replace(/\r\n?/g, "\n");
   const bootstrapHash = createHash("sha256").update(bootstrap).digest("base64");
   const activeCsp = securityHeaders["Content-Security-Policy"]
     .replace("script-src 'self'", `script-src 'self' 'sha256-${bootstrapHash}'`);

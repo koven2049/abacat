@@ -164,6 +164,21 @@ test("abacat ui owns the listening socket under its supervised PID", {
   assert.equal((await expectJSON(await request(base, "/health"), 200)).ok, true);
 });
 
+test("dashboard CSP accepts the browser's inline script after Windows newline conversion", (t) => {
+  const { prepareDashboard } = require("../dashboard/server.js");
+  const boot = path.join(repo, "dashboard", "public", "boot.js");
+  const read = fs.readFileSync;
+  t.mock.method(fs, "readFileSync", (file, ...args) =>
+    file === boot ? "first();\r\nsecond();\rlast();\n" : read(file, ...args));
+  const { landing, activeCsp } = prepareDashboard({ allowAnonymous: true });
+  const parsed = "first();\nsecond();\nlast();\n";
+  const hash = createHash("sha256").update(parsed).digest("base64");
+  assert.ok(activeCsp.includes(`script-src 'self' 'sha256-${hash}';`));
+  for (const state of ["active", "guest"]) {
+    assert.ok(landing[state].body.toString().includes(`<script>${parsed}</script>`));
+  }
+});
+
 test("dashboard serves its frontend and gates persisted device settings with a live CLI password", { timeout: 15_000 }, async (t) => {
   const f = fixture(t);
   const password = testPassword();
@@ -251,7 +266,8 @@ test("dashboard serves its frontend and gates persisted device settings with a l
     assert.equal((await request(base, path, { cookie })).status, 404);
   }
   const bootstrap = signedInHTML.match(/<script>([\s\S]*?)<\/script>/)?.[1];
-  assert.equal(bootstrap, fs.readFileSync(path.join(repo, "dashboard", "public", "boot.js"), "utf8"));
+  const source = fs.readFileSync(path.join(repo, "dashboard", "public", "boot.js"), "utf8");
+  assert.equal(bootstrap, source.replace(/\r\n?/g, "\n"));
   const integrity = createHash("sha256").update(bootstrap).digest("base64");
   assert.ok(signedInPage.headers.get("content-security-policy").includes(`'sha256-${integrity}'`));
   assert.ok(page.headers.get("content-security-policy").includes("script-src 'self';"));

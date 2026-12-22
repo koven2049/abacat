@@ -2,6 +2,10 @@
 
 [简体中文](docs/CHANGELOG.zh.md)
 
+## 1.1.7 - 2026-12-22
+
+- Fixed a blank dashboard after sign-in when the startup script uses Windows line endings.
+
 ## 1.1.6 - 2026-12-22
 
 - Scheduled uploads, collection and the dashboard no longer inspect project Git files. Project grouping uses session metadata.

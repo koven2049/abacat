@@ -15,7 +15,7 @@ Open a terminal in the folder containing both `bin` and `dashboard` and run the 
 node bin/abacat.js start
 ```
 
-On first launch, enter the same password at the **New password** and **Confirm new password** prompts.
+There is no default password. On first launch, enter the same password at the **New password** and **Confirm new password** prompts.
 Press Enter after each entry. Open the displayed URL in a browser and sign
 in with that password. The default URL is `http://127.0.0.1:8400`, accessible only on this computer.
 
@@ -63,6 +63,8 @@ On macOS, the service uses the existing scheduled collection job if loaded and c
 | The terminal cannot find `bin/abacat.js` | Extract the entire ZIP. Open a terminal in the folder containing both `bin` and `dashboard`. |
 | The port is in use | If you already host a dashboard, use its URL. To start a local dashboard on a free port, run `node bin/abacat.js start --port 0` and open the new URL. |
 | The dashboard does not open | Check the current URL with `node bin/abacat.js status`. Start the service if stopped. If it is unresponsive, stop and start it as the same user. |
+| Forgotten password | Run `node bin/abacat.js ui changepw` on the dashboard host as the original user. All signed-in devices will need to sign in again. |
+| Blank page after sign-in with a CSP error blocking an inline script | If the startup script has Windows line endings, [update the dashboard](#updates-and-removal) to 1.1.7 or later, restart it and reload the page. Your password stays the same. |
 | No usage appears after sign-in | Check the date range and device. Complete a conversation on this computer, then select **Usage → Collect now**. If no records appear, select **Sources → Refresh all** and check the [supported tools and log locations](sources.md#test-and-configure-sources). |
 | Collection fails | Run `node bin/abacat.js ledger sync` to see the error. |
 | **Scan on phone** is missing | On your computer, open the dashboard at its [configured HTTPS URL](dashboard-deploy.md#configure-https). |
