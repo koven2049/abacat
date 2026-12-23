@@ -405,7 +405,7 @@ function summarizeRange(source, from, to, options) {
 
     let day = days.get(row.date);
     if (!day) {
-      day = { date: row.date, ...emptyUsage, ...(options.mobile ? { tools: [] } : {}) };
+      day = { date: row.date, ...emptyUsage, ...(options.dailyTools ? { tools: [] } : {}) };
       days.set(row.date, day);
     }
     day.tools?.push(validModelCosts(tool.modelTokens, row.modelCosts) ? { ...tool, modelCosts: row.modelCosts } : tool);
@@ -462,6 +462,17 @@ const latestSync = (devices) => devices.reduce((latest, { lastSync }) => (
   Date.parse(lastSync) > (latest ? Date.parse(latest) : -Infinity) ? lastSync : latest
 ), null);
 
+function usageToolLabeler() {
+  let names;
+  return (tools) => {
+    for (const tool of tools) {
+      if (!tool.id.startsWith("custom-")) continue;
+      names ??= new Map(configuredProviders().map((p) => [p.id, p.label]));
+      tool.name = names.get(tool.id) ?? tool.id;
+    }
+  };
+}
+
 function readUsage(options = {}) {
   const { prefs = {}, incoming, autoRefreshSeconds = 0, staleAfterSeconds = defaultStaleAfterSeconds } = options;
   const mobile = !options.external && options.mobile === true;
@@ -474,7 +485,7 @@ function readUsage(options = {}) {
   const hourStarts = singleDay ? dayHourStarts(from) : null;
   const hourly = !!hourStarts || widgetTrends || (!options.external && options.hourly === true);
   const cache = mobile || (!options.external && options.panel === true);
-  const settings = { prefs, staleAfterSeconds, now, external: options.external, mobile, cache,
+  const settings = { prefs, staleAfterSeconds, now, external: options.external, dailyTools: mobile, cache,
     panel: options.panel && !options.external };
   const sources = deviceReports({ from, to, incoming, hourly, cache, calendarHours: !!hourStarts,
     cacheCountsOnly: options.cacheCountsOnly }).map((device) => {
@@ -484,14 +495,7 @@ function readUsage(options = {}) {
     else if (hourly) source.hourly = alignHours(device, now, mobile);
     return device.kind === "local" && cache ? structuredClone(source) : source;
   });
-  let names;
-  function labelTools(tools) {
-    for (const tool of tools) {
-      if (!tool.id.startsWith("custom-")) continue;
-      names ??= new Map(configuredProviders().map((p) => [p.id, p.label]));
-      tool.name = names.get(tool.id) ?? tool.id;
-    }
-  }
+  const labelTools = usageToolLabeler();
   for (const source of sources) {
     labelTools(source.tools);
     if (mobile) {
@@ -501,6 +505,35 @@ function readUsage(options = {}) {
   }
   const axis = hourStarts ? { hourStarts, elapsedHours: hourStarts.filter(start => Date.parse(start) <= now).length } : {};
   return { ...period, ...axis, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, staleAfterSeconds,
+    autoRefreshSeconds, lastSync: latestSync(sources), sources };
+}
+
+function readUsageComparison(options) {
+  const { prefs = {}, incoming, autoRefreshSeconds = 0, staleAfterSeconds = defaultStaleAfterSeconds } = options;
+  const now = Date.now();
+  const { from, to, today } = usagePeriod(options, localDay(new Date(now)), false);
+  const days = (Date.parse(to) - Date.parse(from)) / dayMs + 1;
+  const historyFrom = days < 14
+    ? new Date(Math.max(Date.parse("0000-01-01"), Date.parse(from) - days * dayMs)).toISOString().slice(0, 10)
+    : from;
+  const settings = { prefs, staleAfterSeconds, now, dailyTools: true };
+  const labelTools = usageToolLabeler();
+  const sources = [];
+  for (const device of deviceReports({ from: historyFrom, to, incoming })) {
+    const { id, name, hidden, lastSync, daily } = summarizeRange(device, historyFrom, to, settings);
+    if (hidden) continue;
+    for (const day of daily) labelTools(day.tools);
+    sources.push({
+      id, name, lastSync,
+      daily: daily.map(({ date, tools }) => ({
+        date,
+        tools: tools.map(({ id, name, totalTokens, costUSD, costPartial, requests, modelTokens, modelCosts }) => ({
+          id, name, totalTokens, costUSD, costPartial, requests, modelTokens, ...(modelCosts ? { modelCosts } : {}),
+        })),
+      })),
+    });
+  }
+  return { from, to, today, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     autoRefreshSeconds, lastSync: latestSync(sources), sources };
 }
 
@@ -542,5 +575,5 @@ function readSourceDirectory({ prefs = {}, incoming, staleAfterSeconds = default
   };
 }
 
-module.exports = { defaultStaleAfterSeconds, readDeviceDirectory, readSourceDirectory, readUsage, summarizeRowCost, rowCache,
-  deviceReports, latestSync, localDay, summarize, usagePeriod };
+module.exports = { defaultStaleAfterSeconds, readDeviceDirectory, readSourceDirectory, readUsage, readUsageComparison,
+  summarizeRowCost, rowCache, deviceReports, latestSync, localDay, summarize, usagePeriod };

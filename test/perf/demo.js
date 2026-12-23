@@ -251,6 +251,107 @@ async function checkLinkedDesktopDates(browser, endpoint) {
   }
 }
 
+async function checkUsageComparison(browser, endpoint, output) {
+  const context = await contextFor(browser, endpoint, { serviceWorkers: "block" });
+  const usageRequest = format => request => {
+    const { pathname, searchParams } = new URL(request.url());
+    return pathname === "/api/v1/usage" && searchParams.get("format") === format;
+  };
+  const compareReady = '#compare[data-ready="compare"]';
+  const bundle = Promise.withResolvers();
+  try {
+    const direct = await context.newPage();
+    direct.setDefaultTimeout(8000);
+    const requests = [];
+    direct.on("request", request => requests.push(request));
+    await direct.goto(endpoint.base + "#compare");
+    await direct.locator(compareReady + " .plot svg").first().waitFor();
+    const first = requests.filter(usageRequest("compare"));
+    assert.equal(first.length, 1);
+    assert.equal(new URL(first[0].url()).searchParams.get("preset"), "7d");
+    assert.ok(!requests.some(usageRequest("panel")), "Compare entry fetched the usage panel");
+    for (const [width, height] of [[1280, 900], [2560, 1440]]) {
+      await direct.setViewportSize({ width, height });
+      await checkLayout(direct, "Usage comparison at " + width);
+      await capture(direct, output, "compare-" + width);
+    }
+    const compare = direct.locator(compareReady);
+    const plot = compare.locator(".plot");
+    await plot.focus();
+    await plot.press("ArrowLeft");
+    await plot.locator(".tip").waitFor();
+    assert.ok((await plot.locator(".compare-chart-status").textContent()).includes("GPT-5.4"));
+    await plot.press("Escape");
+    await plot.locator(".tip").waitFor({ state: "hidden" });
+    await compare.locator('[data-do="view"][data-val="share"]').click();
+    assert.match(await plot.locator("text").first().textContent(), /Share/);
+    const leader = compare.locator("tbody tr").first();
+    const share = await leader.locator("td").nth(3).innerText();
+    await leader.locator(".name").click();
+    assert.equal(await compare.locator(".legend .key").count(), 1);
+    assert.equal(await leader.locator("td").nth(3).innerText(), share, "Isolation changed the denominator");
+    await compare.locator('[data-do="reset"]').click();
+    await compare.locator('[data-do="sort"][data-val="total"]').click();
+    assert.equal(await compare.locator('th[aria-sort="ascending"]').count(), 1);
+    await compare.locator("#compare-find").fill("Claude");
+    assert.equal(await compare.locator("tbody tr").count(), 1);
+    const [download] = await Promise.all([direct.waitForEvent("download"), compare.locator('[data-do="export"]').click()]);
+    const csv = fs.readFileSync(await download.path(), "utf8");
+    assert.match(csv, /Claude Opus/);
+    assert.doesNotMatch(csv, /GPT-5/);
+    await download.delete();
+    await compare.locator('[data-do="mode"][data-val="agent"]').click();
+    await compare.locator("#compare-metric").selectOption("calls");
+    await compare.locator('[data-do="filter"]').click();
+    await compare.locator('#compare-choices input[value="GPT-5.4"]').check();
+    await compare.locator("#compare-apply").click();
+    assert.equal(await compare.locator("#compare-metric").inputValue(), "tokens");
+    assert.equal(await compare.locator("tbody tr").count(), 1);
+    await compare.locator('[data-do="mode"][data-val="device"]').click();
+    await compare.locator("#compare-metric").selectOption("cost");
+    await compare.locator('[data-do="clear"]').click();
+    await compare.locator('[data-do="mode"][data-val="model"]').click();
+    await compare.locator("#compare-by").selectOption("family");
+    assert.equal(await compare.locator("tbody tr").count(), 3);
+    await direct.close();
+
+    const page = await context.newPage();
+    page.setDefaultTimeout(8000);
+    await page.route("**/usage-app.js", async route => { await bundle.promise; await route.continue(); });
+    const resources = [];
+    page.on("request", request => resources.push(request.url()));
+    await page.goto(endpoint.base);
+    await page.locator('#usage[data-ready="dashboard"]').waitFor();
+    assert.ok(!resources.some(url => /(?:desktop-compare|compare-(?:math|charts))\.mjs|compare\.css|format=compare/.test(url)),
+      "Usage entry fetched comparison resources");
+    const device = page.locator("#usage-device");
+    const id = await device.locator("option").filter({ hasText: /^MacBook Air$/ }).getAttribute("value");
+    await page.locator('#usage [data-preset="90d"]').click();
+    await device.selectOption(id);
+    const comparing = page.waitForRequest(usageRequest("compare"));
+    await page.locator('#nav a[href="#compare"]').click();
+    bundle.resolve();
+    assert.equal(new URL((await comparing).url()).searchParams.get("preset"), "90d");
+    const chip = page.locator(compareReady + ' .chip[data-val="device"]').filter({ hasText: "MacBook Air" });
+    await chip.waitFor();
+    const usageLink = page.locator('#nav a[href="#usage"]');
+    const [selected] = await Promise.all([page.waitForRequest(usageRequest("panel")), usageLink.click()]);
+    assert.equal(new URL(selected.url()).searchParams.get("device"), id);
+    await page.locator("#usage-data").waitFor();
+    assert.equal(await device.inputValue(), id);
+    await page.locator('#nav a[href="#compare"]').click();
+    await chip.click();
+    const [cleared] = await Promise.all([page.waitForRequest(usageRequest("panel")), usageLink.click()]);
+    assert.equal(new URL(cleared.url()).searchParams.has("device"), false);
+    assert.equal(new URL(cleared.url()).searchParams.get("preset"), "90d");
+    await page.locator("#usage-data").waitFor();
+    assert.equal(await device.inputValue(), "");
+  } finally {
+    bundle.resolve();
+    await context.close();
+  }
+}
+
 async function checkHeader(page, language, width) {
   const layout = await page.evaluate(() => {
     // Include the HTTPS-only action in the local HTTP fixture.
@@ -276,9 +377,9 @@ async function checkHeader(page, language, width) {
   });
   const name = `Header in ${language} at ${width}px`;
   assert.ok(layout.fits, name + " has overlapping or overflowing controls");
-  if (width <= 390) assert.deepEqual(layout.counts, [3, 4, 4], name);
-  else if (width === 929 && language === "en") assert.deepEqual(layout.counts, [4, 8], name);
-  else assert.deepEqual(layout.counts, [12], name);
+  if (width <= 390) assert.deepEqual(layout.counts, [3, 3, 3, 3], name);
+  else if (width === 929 && language === "en") assert.deepEqual(layout.counts, [4, 9], name);
+  else assert.deepEqual(layout.counts, [13], name);
 }
 
 async function checkCacheRing(page, cache) {
@@ -811,7 +912,7 @@ async function exercise(browser, endpoint, { output, og } = {}) {
     const beforePreview = await totals.innerText();
     const nav = page.locator("#nav a");
     assert.deepEqual(await nav.evaluateAll(links => links.map(a => a.hash)),
-      ["#usage", "#sessions", "#tools", "#tasks", "#prices", "#sources", "#settings", "#mobile"]);
+      ["#usage", "#compare", "#sessions", "#tools", "#tasks", "#prices", "#sources", "#settings", "#mobile"]);
     const positions = () => nav.evaluateAll(links => links.map(a => Math.round(a.getBoundingClientRect().x)));
     const before = await positions();
     await page.locator('#nav [href="#mobile"]').click();
@@ -1087,11 +1188,12 @@ async function runDemo({ output, og, readme } = {}) {
       await checkStartup(browser, endpoint);
       await checkOrcaSessions(browser, endpoint);
       await checkLinkedDesktopDates(browser, endpoint);
+      await checkUsageComparison(browser, endpoint, output);
       await checkReportDates(browser, endpoint);
       if (readme) await readmeScreens(browser, endpoint, readme);
       await exercise(browser, endpoint, { output, og });
     });
-    console.log("Dashboard smoke passed: login, usage, linked desktop dates, tools, prices, source scans, API tokens, mobile usage, always-on display, offline launch and reconnect.");
+    console.log("Dashboard smoke passed: login, usage, comparison, linked desktop dates, tools, prices, source scans, API tokens, mobile usage, always-on display, offline launch and reconnect.");
   } finally {
     await browser.close();
   }

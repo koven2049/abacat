@@ -14,11 +14,12 @@ function controlPosition(element) {
   return () => document.querySelectorAll(key)[index];
 }
 
-export async function startDashboard(requests, appearance, { prepare, dateFilter }) {
+export async function startDashboard(requests, appearance, { prepare, dateFilter, usageDevice }) {
   initialRequests = requests;
   const guest = settings.dataset.initialSession === "guest";
-  const interactiveRoute = (hash) => (guest ? ["#prices", "#sessions", "#tools", "#tasks", "#mobile"]
-    : ["#prices", "#sources", "#settings", "#sessions", "#tools", "#tasks", "#mobile"]).includes(hash);
+  const interactiveRoutes = ["#compare", "#prices", "#sessions", "#tools", "#tasks", "#mobile",
+    ...(guest ? [] : ["#sources", "#settings"])];
+  const interactiveRoute = (hash) => interactiveRoutes.includes(hash);
   const view = byId("usage");
   const listeners = new AbortController();
   const { signal } = listeners;
@@ -54,7 +55,7 @@ export async function startDashboard(requests, appearance, { prepare, dateFilter
       listeners.abort();
       pending?.abort();
       await startInteractive(buffered, { language: locale, theme }, {
-        prepare, dateFilter, initialCache: cache, fromUsage: Boolean(panel),
+        prepare, dateFilter, usageDevice, initialCache: cache, fromUsage: Boolean(panel),
         ...(location.hash === "#sessions" ? drillDown : undefined),
       });
       for (const [id, model] of open) {
@@ -85,6 +86,12 @@ export async function startDashboard(requests, appearance, { prepare, dateFilter
     if (type === "click" && target.dataset.preset) {
       // Navigation can happen before the interactive bundle has finished loading.
       dateFilter.value = { preset: target.dataset.preset };
+      activate({ fresh: true });
+      return;
+    }
+    if (type === "change" && target.id === "usage-device") {
+      usageDevice.value = target.value;
+      pending?.abort();
       activate({ fresh: true });
       return;
     }
@@ -154,13 +161,16 @@ export async function startDashboard(requests, appearance, { prepare, dateFilter
     clearTimeout(refresh);
     pending?.abort();
     const request = pending = new AbortController();
-    path = "/usage?format=panel&lang=" + language + "&" + new URLSearchParams(dateFilter.value);
+    const range = new URLSearchParams(dateFilter.value);
+    if (usageDevice.value) range.set("device", usageDevice.value);
+    path = "/usage?format=panel&lang=" + language + "&" + range;
     try {
       const result = await api(path, { signal: request.signal });
       if (request.signal.aborted) return;
       if (interactiveRoute(location.hash)) return activate();
       pending = undefined;
       panel = result;
+      usageDevice.value = panel.activeDevice ?? "";
       const cacheRoot = byId("usage-cache-analysis");
       view.innerHTML = panel.markup;
       if (cacheRoot) byId("usage-cache-analysis").replaceWith(cacheRoot);

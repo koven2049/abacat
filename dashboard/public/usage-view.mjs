@@ -16,7 +16,7 @@ export function desktopSessionFilters(panel, { sessionEntry, sessionId, sessionL
 export function createUsageView(deps) {
   const {
     api, bindDialog, byId, dateFilter, generation, isAuthenticated, issue, language, node, notify, openEnrollment,
-    initialCache, usageOrigin, setBusy, setFieldError, showMessage, startCollection, openSessions, t, updateOperationControls,
+    initialCache, usageDevice, usageOrigin, setBusy, setFieldError, showMessage, startCollection, openSessions, t, updateOperationControls,
   } = deps;
   const view = byId("usage");
   const deviceStates = new Map();
@@ -64,13 +64,14 @@ export function createUsageView(deps) {
     const refresh = byId("refresh-usage");
     if (refresh) refresh.disabled = loading;
     let progress = byId("usage-loading");
-    if (loading && !panel && !progress) {
+    const showProgress = loading && (!panel || byId("usage-data").hidden);
+    if (showProgress && !progress) {
       progress = node("p", "muted", t("正在加载用量…", "Loading usage…"));
       progress.id = "usage-loading";
       progress.setAttribute("role", "status");
       view.append(progress);
     }
-    if (progress) progress.hidden = !loading || Boolean(panel && !byId("usage-data").hidden);
+    if (progress) progress.hidden = !showProgress;
   }
 
   function restoreSessionControl(control) {
@@ -211,7 +212,7 @@ export function createUsageView(deps) {
     timer = setTimeout(() => loadUsage(), delay);
   }
 
-  async function loadUsage(next = dateFilter.value, device = panel?.activeDevice) {
+  async function loadUsage(next = dateFilter.value) {
     clearTimeout(timer);
     pending?.abort();
     const request = new AbortController();
@@ -221,10 +222,11 @@ export function createUsageView(deps) {
     setLoading(true);
     setError("");
     try {
-      const result = await api(usagePath(device, locale), { signal: request.signal });
+      const result = await api(usagePath(usageDevice.value, locale), { signal: request.signal });
       if (request.signal.aborted || view.hidden) return false;
       compareStates(result.devices);
       install(result, locale);
+      usageDevice.value = result.activeDevice ?? "";
       displayedDates = next;
       failures = 0;
       return true;
@@ -234,7 +236,10 @@ export function createUsageView(deps) {
       const fallback = error.status === 400 ? t("日期范围无效，请重新选择。", "Invalid date range. Pick different dates.")
         : t("无法加载用量。", "Couldn't load usage.");
       setError(issue(error, fallback));
-      if (panel) byId("usage-device").value = panel.activeDevice ?? "";
+      if (panel && !byId("usage-data").hidden) {
+        usageDevice.value = panel.activeDevice ?? "";
+        byId("usage-device").value = usageDevice.value;
+      }
       return false;
     } finally {
       if (pending === request) {
@@ -324,7 +329,10 @@ export function createUsageView(deps) {
     }
   });
   view.addEventListener("change", (event) => {
-    if (event.target.id === "usage-device") loadUsage(undefined, event.target.value);
+    if (event.target.id === "usage-device") {
+      usageDevice.value = event.target.value;
+      loadUsage();
+    }
   });
   view.addEventListener("input", (event) => {
     if (event.target.closest("#custom-dates")) showMessage(byId("custom-date-error"), "");
@@ -409,6 +417,10 @@ export function createUsageView(deps) {
 
   return {
     open() {
+      if (panel && panel.activeDevice !== usageDevice.value) {
+        byId("usage-data").hidden = true;
+        byId("usage-device").value = usageDevice.value;
+      }
       // Don't offer drill-downs for the previous range while the new panel loads.
       if (byId("usage-data") && displayedDates !== dateFilter.value) {
         byId("usage-data").hidden = true;

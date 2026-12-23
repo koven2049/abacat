@@ -17,6 +17,15 @@ sign-in. Manual and automatic refreshes count toward the idle limit.
 `abacat ui changepw` and signing out all sessions in **Manage** revoke sessions
 and widget access.
 
+## Usage comparison
+
+Open **Compare** (`#compare`) next to Usage. The date range and single-device selection carry over within the tab. For a three-month view, choose **Last 90 days** and **Weekly**. Weeks count back from the end date. Calendar months and weeks show averages over the selected days in each bucket. **Share** uses the bucket total.
+
+- Compare models, agents or devices. Models can be grouped by family or provider. Unrecognized names remain separate. Request counts are available without a model breakdown or filter.
+- Filters affect the entire page. The trend starts with the top four by total usage and supports up to six items. Click a row name to isolate it. Searching and choosing lines preserve the denominator.
+- The distribution can use the final 7 or 30 days or the full range. Sort the full-range table by clicking a heading or export matching rows with daily values to CSV.
+- Ranges of at least 14 days compare the first and last 7 days. Shorter ranges use the preceding equal period. Growth compares daily averages and share changes use percentage points. New identifies a zero baseline. Estimates include known amounts only. Missing prices and model details are flagged.
+
 ## Cache analysis
 
 Find **Cache analysis** below the trends in **Usage**. On a phone, open it from **Overview**

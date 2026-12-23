@@ -77,10 +77,11 @@ test("server-rendered desktop session entrances carry exact IDs for each rank an
   assert.doesNotMatch(markup, /data-session-entry="device" data-session-id="hidden"/);
 });
 
-test("desktop shell keeps session analysis and mobile inside the ordered top navigation", () => {
+test("desktop shell keeps the dashboard views inside the ordered top navigation", () => {
   const navigation = shell.match(/<nav id="nav"[^>]*>([\s\S]*?)<\/nav>/)[1];
   assert.deepEqual([...navigation.matchAll(/href="#([^"]+)"/g)].map((match) => match[1]),
-    ["usage", "sessions", "tools", "tasks", "prices", "sources", "settings", "mobile"]);
+    ["usage", "compare", "sessions", "tools", "tasks", "prices", "sources", "settings", "mobile"]);
+  assert.match(shell, /<section id="compare" class="page"[^>]+ hidden>/);
   assert.match(shell, /<section id="sessions" class="page"[^>]+ hidden>/);
   assert.match(shell, /id="mobile-preview"/);
   assert.doesNotMatch(shell, /<iframe\b/);

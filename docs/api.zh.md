@@ -164,6 +164,14 @@ API 默认关闭。`--enable-external-api` 仅设置初始值。网页保存的�
 此时每个 `cache` 仅含 `input`、`read`、`write`，费用、命中率所用计数及顶层缺报标记保持不变。
 省略该参数时仍返回完整缓存数据。该选项也适用于会话的日期预设和 `scope=1` 请求。
 
+## 用量对比
+
+已登录的管理员和访客可在同源看板请求 `GET /api/v1/usage?format=compare&preset=7d`。
+支持与用量页相同的 `preset`，或用 `from` 和 `to` 指定含首尾最多 90 天的范围。默认最近 7 天。
+响应中的 `from`、`to` 表示所选时段。选择 1 至 13 天时，`sources[].daily` 还包含紧邻的上一等长时段，计算本期总量应先按日期截取。
+只返回可见设备。`daily[].tools` 按 Agent 提供 Token、估算费用、请求数、`modelTokens` 及可用时的 `modelCosts`。
+每个模型的费用字段为 `costUSD` 和 `costPartial`。不含会话内容或按模型拆分的请求数。该格式仅用于看板会话。
+
 ## 会话分析
 
 管理员登录后可用 `GET /api/v1/usage/sessions?from=YYYY-MM-DD&to=YYYY-MM-DD`。

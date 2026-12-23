@@ -1,13 +1,15 @@
 export function startDashboard(requests, appearance, startup = {}) {
   initialRequests = requests;
   const guest = settings.dataset.initialSession === "guest";
-  const allowedIds = guest ? ["usage", "sessions", "tools", "tasks", "prices", "mobile"] : ["usage", "sessions", "tools", "tasks", "prices", "sources", "settings", "mobile"];
+  const allowedIds = ["usage", "compare", "sessions", "tools", "tasks", "prices",
+    ...(guest ? [] : ["sources", "settings"]), "mobile"];
   const views = allowedIds.map(byId).filter(Boolean);
   const pages = new Map();
   const stylesheets = new Map();
   const pageTypes = {
     usage: { file: "usage-view.js", factoryName: "createUsageView",
       bundled: typeof createUsageView === "undefined" ? undefined : createUsageView },
+    compare: { file: "desktop-compare.mjs", factoryName: "createDesktopCompare" },
     prices: { file: "prices-view.js", factoryName: "createPricesView",
       bundled: typeof createPricesView === "undefined" ? undefined : createPricesView },
     sessions: { file: "desktop-sessions.mjs", factoryName: "createDesktopSessions", styles: ["usage"] },
@@ -202,6 +204,7 @@ export function startDashboard(requests, appearance, startup = {}) {
   const deps = {
     byId, api, issue, appendCopy, button, node, notify, setBusy, setFieldError, setCallout, showMessage, t,
     bindDialog, mountMarkup, registerTranslations, showCommand, dateFilter: startup.dateFilter,
+    usageDevice: startup.usageDevice ?? { value: "" },
     formatRate: (value) => (rateFormat ??= new Intl.NumberFormat(locale, { maximumFractionDigits: 12 })).format(value),
     language: () => locale,
     generation: () => authGeneration,

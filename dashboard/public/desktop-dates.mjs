@@ -6,8 +6,10 @@ const reportPresets = [
   ["90d", "最近 90 天", "Last 90 days"],
 ];
 
+const presetKey = view => view === "compare" ? "compare" : view === "tasks" ? "task" : "tool";
+
 export function reportHeading(view, title, action) {
-  const key = view === "tasks" ? "task" : "tool";
+  const key = presetKey(view);
   return `
     <header class="page-header usage-heading">
       <div>
@@ -45,7 +47,7 @@ export function reportHeading(view, title, action) {
 
 export function createReportDates(view, { byId, dateFilter, language, showMessage, t }, load) {
   const get = id => byId(view + "-" + id);
-  const attribute = view === "tasks" ? "data-task-preset" : "data-tool-preset";
+  const attribute = "data-" + presetKey(view) + "-preset";
   let range;
 
   function highlight() {

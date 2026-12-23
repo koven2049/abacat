@@ -8,7 +8,7 @@ const { brotliCompressSync, constants, gzipSync } = require("node:zlib");
 const { fileJSON } = require("../lib/file-json.js");
 const { createAuth, validFetchSite } = require("./auth.js");
 const { createCollection } = require("./collection.js");
-const { readUsage, readSourceDirectory } = require("./data.js");
+const { readUsage, readUsageComparison, readSourceDirectory } = require("./data.js");
 const { createDeviceSync } = require("./device-sync.js");
 const { claimPath, createEnrollment, enrollmentPath } = require("./enrollment.js");
 const { isRequestId, uniqueName } = require("./link-policy.js");
@@ -38,10 +38,15 @@ const assets = {
   "/mobile-link.mjs": [js, "mobile-link.mjs"],
   "/mobile.css": ["text/css; charset=utf-8", "core.css", "mobile.css", "mobile-chart.css", "session.css", "cache.css"],
   "/mobile-preview.css": ["text/css; charset=utf-8", "mobile.css", "mobile-chart.css"],
+  "/desktop-compare.mjs": [js, "desktop-compare.mjs"],
+  "/compare-math.mjs": [js, "compare-math.mjs"],
+  "/compare-charts.mjs": [js, "compare-charts.mjs"],
+  "/desktop-dates.mjs": [js, "desktop-dates.mjs"],
   "/desktop-sessions.mjs": [js, "desktop-sessions.mjs"],
   "/desktop-tasks.mjs": [js, ...reportScripts, "desktop-tasks.mjs"],
   "/desktop-tools.mjs": [js, ...reportScripts, "desktop-tools.mjs"],
   "/tasks-public.mjs": [js, "tasks-public.mjs"],
+  "/compare.css": ["text/css; charset=utf-8", ...dateStyles, "compare.css"],
   "/tasks.css": ["text/css; charset=utf-8", ...dateStyles, "reports.css", "tasks.css"],
   "/tools.css": ["text/css; charset=utf-8", ...dateStyles, "reports.css", "tools.css"],
   "/desktop-cache.mjs": [js, "cache-view.mjs", "desktop-cache.mjs"],
@@ -84,9 +89,9 @@ const assets = {
   "/og.png": ["image/png", "og.png"],
 };
 const entryAssets = new Set(["/mobile.js", "/manage-entry.js", "/sources-entry.js", "/manage-entry.css",
-  "/app.js", "/shell.js", "/prices-entry.js", "/signin.js", "/usage.css", "/tasks.css", "/tools.css",
+  "/app.js", "/shell.js", "/prices-entry.js", "/signin.js", "/usage.css", "/compare.css", "/tasks.css", "/tools.css",
   "/prices.css", "/signin.css"]);
-const highCompression = new Set([...entryAssets, "/desktop-tasks.mjs", "/desktop-tools.mjs"]);
+const highCompression = new Set([...entryAssets, "/desktop-compare.mjs", "/desktop-tasks.mjs", "/desktop-tools.mjs"]);
 const securityHeaders = {
   "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; " +
     "img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
@@ -340,7 +345,7 @@ function createServer({ dataDir, origin, revision = null, trustedProxy = false, 
     };
   }
 
-  function readers(name, url, panel = false, external = false) {
+  function readers(name, url, external = false) {
     if (name === "prices") {
       return prices.listPrices({
         review: external ? undefined : url.searchParams.get("review"),
@@ -352,10 +357,13 @@ function createServer({ dataDir, origin, revision = null, trustedProxy = false, 
     const params = url.searchParams;
     const options = { ...usageOptions(), external };
     if (name === "sources") return readSourceDirectory({ ...options, lookup: sourceChecks.lookup });
-    options.cacheCountsOnly = panel || (!external && params.get("format") === "mobile" && countsRequested(params));
+    const format = !external && params.get("format");
+    const panel = format === "panel";
+    const compare = format === "compare";
+    options.cacheCountsOnly = panel || (format === "mobile" && countsRequested(params));
     const selectors = ["date", "preset", "from", "to"];
-    if (!external && !panel) {
-      options.mobile = params.get("format") === "mobile";
+    if (!external && !panel && !compare) {
+      options.mobile = format === "mobile";
       options.hourly = params.get("hourly") === "1";
       if ((options.mobile && selectors.some(key => params.has(key))) ||
           (params.has("hourly") && (!options.hourly || params.getAll("hourly").length > 1))) {
@@ -367,14 +375,14 @@ function createServer({ dataDir, origin, revision = null, trustedProxy = false, 
     }
     try {
       for (const key of selectors) if (params.has(key)) options[key] = params.get(key);
-      if (panel) {
-        options.panel = true;
-        if (options.date !== undefined) throw new RangeError("Use a date range for a usage panel.");
+      if (panel || compare) {
+        options.panel = panel;
+        if (options.date !== undefined) throw new RangeError("Use a date range.");
         if (options.preset === undefined && options.from === undefined && options.to === undefined) {
           options.preset = "7d";
         }
       }
-      return readUsage(options);
+      return compare ? readUsageComparison(options) : readUsage(options);
     } catch (error) {
       if (error instanceof RangeError) throw new HttpError(400, "请选择有效的日期。");
       throw error;
@@ -542,7 +550,7 @@ function createServer({ dataDir, origin, revision = null, trustedProxy = false, 
       context.tokenId = token.id;
       externalLimit(token.id, 60);
       if (!token.scopes.includes(scope)) throw new HttpError(403, "The API token does not have the required scope.");
-      return json(res, 200, readers(name, url, false, true), req.headers["accept-encoding"] ?? "");
+      return json(res, 200, readers(name, url, true), req.headers["accept-encoding"] ?? "");
     }
     if (method === "GET" && pathname === prefix + "/session") {
       context.path = pathname;
@@ -602,7 +610,7 @@ function createServer({ dataDir, origin, revision = null, trustedProxy = false, 
       context.path = pathname;
       const format = reader === "usage" && url.searchParams.get("format");
       const panel = format === "panel";
-      let result = readers(reader, url, panel);
+      let result = readers(reader, url);
       if (panel) {
         const { renderUsagePanel } = require("./usage-panel.js");
         const language = url.searchParams.get("lang") === "zh-CN" ? "zh-CN" : "en";
@@ -610,14 +618,14 @@ function createServer({ dataDir, origin, revision = null, trustedProxy = false, 
         result = renderUsagePanel(result, {
           language, device, preset: url.searchParams.get("preset") ?? "", readonly: isGuest,
         });
-      } else if (isGuest && reader === "usage" && Array.isArray(result.sources)) {
+      } else if (isGuest && reader === "usage" && format !== "compare" && Array.isArray(result.sources)) {
         result = { ...result, sources: result.sources.filter((source) => !source.hidden) };
       }
       if (!isGuest && reader === "prices" && url.searchParams.get("includeRefresh") === "1") {
         result.refresh = refreshWithReprice();
       }
       return json(res, 200, result, req.headers["accept-encoding"] ?? "", {
-        brotli: panel || format === "mobile",
+        brotli: panel || format === "mobile" || format === "compare",
         replacer: format === "mobile" && url.searchParams.get("cache") === "counts" ? countsReplacer : undefined,
       });
     }

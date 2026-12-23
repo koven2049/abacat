@@ -2,6 +2,10 @@
 
 [简体中文](docs/CHANGELOG.zh.md)
 
+## 1.2.0 - 2026-12-23
+
+- Compare usage trends and shares by model, agent or device, filter the breakdown and export daily values.
+
 ## 1.1.7 - 2026-12-22
 
 - Fixed a blank dashboard after sign-in when the startup script uses Windows line endings.

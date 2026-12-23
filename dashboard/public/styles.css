@@ -9,7 +9,7 @@ html { scrollbar-gutter: stable; }
 
 .topbar nav {
   display: flex;
-  width: min(100%, 42rem);
+  width: min(100%, 46rem);
   justify-self: center;
   gap: .125rem;
 }
@@ -134,7 +134,7 @@ dialog input[readonly] { color: var(--muted); background: var(--canvas); }
 }
 
 @media (max-width: 48rem) {
-  .topbar nav { display: grid; grid-template-columns: repeat(4, auto); max-width: 28rem; }
+  .topbar nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 28rem; }
   .topbar nav a { white-space: normal; text-align: center; }
 }
 

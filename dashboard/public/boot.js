@@ -1,5 +1,5 @@
 const guest = document.documentElement.dataset.initialSession === "guest";
-if (guest && !["", "#usage", "#sessions", "#tools", "#tasks", "#prices", "#mobile"].includes(location.hash)) {
+if (guest && !["", "#usage", "#compare", "#sessions", "#tools", "#tasks", "#prices", "#mobile"].includes(location.hash)) {
   history.replaceState(null, "", "#usage");
 }
 const management = !guest && ["#settings", "#sources"].includes(location.hash);
@@ -11,7 +11,8 @@ const mobile = mobileRoute();
 window.addEventListener("hashchange", () => {
   if (mobile !== mobileRoute()) location.reload();
 });
-const subView = !mobile && !management && (location.hash === "#tasks" ? "tasks" : location.hash === "#tools" ? "tools" : "");
+const section = location.hash.slice(1);
+const subView = ["compare", "tasks", "tools"].includes(section) ? section : undefined;
 const view = mobile ? "mobile" : management ? "manage-entry" : location.hash === "#prices" ? "prices" : subView || "usage";
 const root = document.documentElement.dataset.assetPrefix;
 const stylesheet = document.createElement("link");
@@ -24,7 +25,7 @@ const styleLoad = new Promise((resolve, reject) => {
   stylesheet.onerror = reject;
 });
 document.head.append(stylesheet);
-const direct = ["#mobile", "#sessions", "#tasks", "#tools"].includes(location.hash);
+const direct = ["#mobile", "#sessions"].includes(location.hash);
 const entry = location.hash === "#sources" ? "sources-entry"
   : subView ? "shell"
   : { prices: "prices-entry", usage: direct ? "shell" : "app" }[view] ?? view;
@@ -41,8 +42,9 @@ document.documentElement.lang = language;
 document.documentElement.dataset.theme = theme;
 document.querySelector('meta[name="color-scheme"]').content = theme;
 const discovered = new Set();
-// Keep the date selection with this dashboard, including its early requests.
+// Keep desktop filter selections with this dashboard, including its early requests.
 const dateFilter = { value: { preset: "7d" } };
+const usageDevice = { value: "" };
 function prepare(hash, locale, filters) {
   const requests = new Map();
   const range = new URLSearchParams(dateFilter.value);
@@ -71,6 +73,9 @@ function prepare(hash, locale, filters) {
     } else if (!dateFilter.value.preset) range.set("scope", "1");
     start("/usage/sessions?" + range + "&cache=counts");
     preload("desktop-sessions.mjs", "session-view.mjs", "session-format.mjs", "usage-math.mjs", "usage-days.mjs");
+  } else if (hash === "#compare") {
+    start("/usage?format=compare&" + range);
+    preload("desktop-compare.mjs", "compare-math.mjs", "compare-charts.mjs", "desktop-dates.mjs", "usage-days.mjs");
   } else if (hash === "#mobile") {
     start("/usage?format=mobile&hourly=1&cache=counts");
     preload("mobile-usage.mjs", "mobile-chart.mjs", "usage-days.mjs", "usage-math.mjs", "session-format.mjs");
@@ -89,7 +94,10 @@ function prepare(hash, locale, filters) {
     start((guest ? "/tasks/summary?" : "/tasks?") + range);
     preload("desktop-tasks.mjs");
   } else if (hash === "#prices") start("/prices?q=&limit=40&offset=0&review=all" + (guest ? "" : "&includeRefresh=1"));
-  else start("/usage?format=panel&lang=" + locale + "&" + range);
+  else {
+    if (usageDevice.value) range.set("device", usageDevice.value);
+    start("/usage?format=panel&lang=" + locale + "&" + range);
+  }
   return requests;
 }
 const requests = prepare(mobile ? "#mobile" : location.hash, language);
@@ -110,7 +118,7 @@ if (!guest && !mobile && location.protocol === "https:") ready.then(() => {
 Promise.all([entryLoad, ready, styleLoad]).then(([dashboard]) => {
   // Also guard browsers that don't support render-blocking dynamic stylesheets.
   for (const element of document.querySelectorAll(".skip-link, .topbar")) element.hidden = false;
-  return dashboard.startDashboard(requests, undefined, { prepare, dateFilter });
+  return dashboard.startDashboard(requests, undefined, { prepare, dateFilter, usageDevice });
 }).catch(async () => {
   await ready;
   if (document.documentElement.lang === "en") {

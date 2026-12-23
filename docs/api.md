@@ -187,6 +187,14 @@ presets and `scope=1`), and `format=mobile` usage requests. Each `cache` then co
 `read`, and `write`. Costs, hit-rate counters, and top-level coverage flags are unchanged.
 Omit the parameter to get the full cache data.
 
+## Usage comparison
+
+Signed-in administrators and guests can request `GET /api/v1/usage?format=compare&preset=7d` on the dashboard origin.
+Use a usage preset (default 7 days) or an inclusive `from` and `to` range of up to 90 days.
+The response bounds describe the selection. For 1–13 days, `sources[].daily` also includes the preceding equal interval. Limit totals to the selected dates.
+For visible devices only, `daily[].tools` includes agent totals, request counts, `modelTokens` and, where available, `modelCosts` with `costUSD` and `costPartial`.
+This dashboard session format omits session content and per-model request counts.
+
 ## Session analysis
 
 Signed-in administrators can request `GET /api/v1/usage/sessions?from=YYYY-MM-DD&to=YYYY-MM-DD`.
