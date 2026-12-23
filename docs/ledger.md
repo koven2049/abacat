@@ -52,6 +52,8 @@ The standalone pi and DSH session reports use session IDs in the `title` field.
 
 ## Peer snapshots
 
+New devices use [signed HTTPS uploads](dashboard.md#add-a-device) and do not need this section. The rest covers legacy SSH pairing and compatibility maintenance.
+
 ### Pair and verify
 
 Both accounts need access to `abacat`. In the collector account, verify the

@@ -48,6 +48,8 @@ If usage is empty, check whether the current account has used a supported tool. 
 
 ### Connecting devices
 
+New devices report through HTTPS pairing codes only. Do not run `abacat peers setup` or configure `peers.json` or SSH sync; those are for maintaining legacy pairings.
+
 - **Another computer.** Run `node bin/abacat.js connect` on the new computer and leave the assistant open. Let the user follow the [illustrated pairing guide](dashboard.md#add-a-device) to sign in, choose the sync scope and paste connection details. Run `node bin/abacat.js connect status` and have the user verify **Last received** on the dashboard. No second dashboard is needed.
 - **Phone access.** Check for an existing HTTPS URL. If needed, follow the [illustrated HTTPS guide](dashboard-deploy.md#configure-https) to confirm network scope and port before configuring the local dashboard URL. Preserve background collection and check startup at login. Never enable public access without authorization. Let the user verify sign-in on their phone.
 

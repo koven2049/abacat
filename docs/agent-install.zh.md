@@ -48,6 +48,8 @@ node bin/abacat.js start
 
 ### 设备接入
 
+新装设备统一通过 HTTPS 接入码上报。不要运行 `abacat peers setup`，也不要配置 `peers.json` 或 SSH 互推；这些只用于旧版配对维护。
+
 - **添加新电脑**　在新电脑运行 `node bin/abacat.js connect`，保留助手页面。由用户按[配对图解](dashboard.zh.md#添加设备)登录已有看板、选择同步范围并粘贴接入信息。用 `node bin/abacat.js connect status` 核对连接与同步状态，请用户确认看板上的「最近收到」时间。无需启动第二个看板。
 - **手机访问**　先检查已有的 HTTPS 网址。需要新增访问方式时，按[HTTPS 图解](dashboard-deploy.zh.md#配置-https)确认网络范围与实际端口，再为本机看板设置网址。保留后台采集，核对原有登录自启。未经授权不得开放公网访问。请用户在手机上验证登录。
 

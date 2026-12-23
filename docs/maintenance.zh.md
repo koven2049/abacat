@@ -134,7 +134,9 @@ Shell 入口和托管任务优先使用当前账户的 `~/.local/share/mise/inst
 
 ## Mac 轻量客户端
 
-### 通过 SSH 安装或更新
+新装电脑统一使用 HTTPS 接入码，见[添加设备](dashboard.zh.md#添加设备)。在采集端解压后运行 `node bin/abacat.js connect`，无需配置 SSH 互推、`peers.json` 或 `abacat peers setup`。以下 SSH 步骤仅用于已有 SSH 配对和旧版兼容，不用于新安装。
+
+### 通过 SSH 安装或更新（旧版兼容）
 
 适用于需要定期向已有看板上报用量的 Mac。以下步骤以看板主机负责安装、另一台 Mac 负责采集为例。
 两台 Mac 均需安装 Node.js 24，允许相应账户通过 SSH 远程登录，并预先核验对方的主机密钥。

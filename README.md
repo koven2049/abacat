@@ -108,4 +108,4 @@ For local use, run `node bin/abacat.js start`. For dedicated hosting, follow the
 
 - **Setup** — [AI installation examples](docs/agent-install.md) · [Troubleshooting](docs/maintenance.md#troubleshooting) · [Updates and removal](docs/maintenance.md#updates-and-removal)
 - **Usage** — [Supported tools](docs/sources.md) · [Usage ledger](docs/ledger.md) · [Pricing](docs/pricing.md)
-- **Developers** — [CLI](docs/maintenance.md#cli-entry) · [SSH sync](docs/ledger.md#peer-snapshots) · [Read-only API](docs/api.md#external-read-only-https-api) · [Development and testing](.github/CONTRIBUTING.md)
+- **Developers** — [CLI](docs/maintenance.md#cli-entry) · [SSH sync (legacy)](docs/ledger.md#peer-snapshots) · [Read-only API](docs/api.md#external-read-only-https-api) · [Development and testing](.github/CONTRIBUTING.md)

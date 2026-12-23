@@ -108,4 +108,4 @@ cd abacat
 
 - **安装与维护**　[AI 安装示例](docs/agent-install.zh.md) · [常见问题](docs/maintenance.zh.md#常见问题) · [更新与卸载](docs/maintenance.zh.md#更新与卸载)
 - **用量与费用**　[支持的工具](docs/sources.zh.md) · [用量账本](docs/ledger.zh.md) · [价格与费用](docs/pricing.zh.md)
-- **开发者**　[命令行](docs/maintenance.zh.md#命令行入口) · [SSH 同步](docs/ledger.zh.md#跨机用量互推) · [只读 API](docs/api.zh.md#外部只读-https-api) · [开发与验证](docs/CONTRIBUTING.zh.md)
+- **开发者**　[命令行](docs/maintenance.zh.md#命令行入口) · [SSH 同步（旧版兼容）](docs/ledger.zh.md#跨机用量互推) · [只读 API](docs/api.zh.md#外部只读-https-api) · [开发与验证](docs/CONTRIBUTING.zh.md)

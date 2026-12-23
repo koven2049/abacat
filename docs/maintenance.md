@@ -142,7 +142,9 @@ use the archive name in `npm exec --package="./<tarball>" -- abacat --help`.
 
 ## Lightweight Mac client
 
-### Install or update over SSH
+New computers use an HTTPS pairing code; see [Add a device](dashboard.md#add-a-device). Extract the archive on the collector and run `node bin/abacat.js connect`; no SSH sync, `peers.json` or `abacat peers setup` is needed. The SSH steps below are only for existing SSH pairings and legacy maintenance, not new installations.
+
+### Install or update over SSH (legacy)
 
 Use this option for scheduled uploads to an existing dashboard. In this example, the dashboard host installs the
 client on a second Mac. Install Node.js 24 on both Macs, allow remote login over SSH for the relevant accounts,
