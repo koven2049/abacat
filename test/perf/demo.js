@@ -387,14 +387,9 @@ async function checkUsageComparison(browser, endpoint, output) {
 
 async function checkHeader(page, language, width) {
   const layout = await page.evaluate(() => {
-    // Include the HTTPS-only action in the local HTTP fixture.
-    const qr = document.getElementById("phone-qr");
-    const hidden = qr.hidden;
-    qr.hidden = false;
     const bar = document.querySelector(".topbar-inner").getBoundingClientRect();
     const items = document.querySelectorAll(".topbar .brand, #nav a, .topbar-actions .button");
     const boxes = Array.from(items, item => item.getBoundingClientRect()).filter(box => box.width);
-    qr.hidden = hidden;
     const rows = new Map();
     for (const box of boxes) {
       const y = Math.round(box.top + box.height / 2);
@@ -830,7 +825,31 @@ async function exercise(browser, endpoint, { output, og } = {}) {
     await page.locator("#password").fill(password);
     await page.locator("#login-button").click();
     await page.locator('[data-ready="dashboard"] #total-tokens').waitFor();
-    assert.ok(await page.locator("#phone-qr").isHidden(), "Loopback HTTP must not offer phone scanning");
+    const qrRequests = [];
+    const trackQr = req => {
+      if (/\/api\/v1\/(mobile-link|widget\/pairing)$/.test(req.url())) qrRequests.push(req.url());
+    };
+    page.on("request", trackQr);
+    await page.locator("#phone-qr").click();
+    const localDialog = page.getByRole("dialog", { name: "Scan on phone" });
+    const localHint = localDialog.locator(".mobile-link-hint");
+    await localHint.waitFor({ timeout: 2500 });
+    assert.equal(await localHint.locator("code").textContent(), "tailscale serve --bg " + new URL(base).port);
+    assert.ok(await localHint.evaluate(el => getComputedStyle(el).backgroundColor !== "rgba(0, 0, 0, 0)"));
+    assert.equal(await localDialog.getByRole("img").count(), 0);
+    assert.equal(await localDialog.getByRole("button", { name: "Get pairing code" }).count(), 0);
+    await capture(page, output, "phone-local");
+    const localHelp = localHint.getByRole("button", { name: "View connection guide" });
+    await localHelp.press("Enter");
+    await page.getByRole("dialog", { name: "Connection guide" }).waitFor();
+    await page.keyboard.press("Escape");
+    await localHint.waitFor();
+    assert.ok(await localHelp.evaluate(el => el === document.activeElement));
+    await page.keyboard.press("Escape");
+    await page.locator(".mobile-link").waitFor({ state: "detached" });
+    assert.ok(await page.locator("#phone-qr").evaluate(el => el === document.activeElement));
+    page.off("request", trackQr);
+    assert.deepEqual(qrRequests, []);
     assert.match(await page.locator("#total-tokens").innerText(), /[1-9]/);
     assert.match(await page.locator("#total-cost").innerText(), /\$[0-9]/);
     await checkUsageCharts(page, 300);

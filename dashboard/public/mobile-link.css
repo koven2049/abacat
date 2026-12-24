@@ -27,6 +27,17 @@
 }
 .mobile-link h3 { margin: 0; font-size: 1rem; line-height: 1.3; }
 .mobile-link p { color: var(--muted); font-size: .85rem; }
+.mobile-link .mobile-link-hint { margin-top: .8rem; font-size: .8rem; line-height: 1.65; }
+.mobile-link .mobile-link-hint.needs-https {
+  padding: .65rem .8rem;
+  border-radius: .55rem;
+  background: var(--warning-bg);
+  color: var(--warning);
+  font-size: .9rem;
+}
+.mobile-link-hint code { font-size: 1em; white-space: nowrap; user-select: all; }
+.mobile-link-hint .mobile-link-toggle { padding: 0; font-size: inherit; color: inherit; }
+.mobile-link-hint .mobile-link-toggle:hover { color: var(--accent-hover); }
 .mobile-link-guide h3 { margin: 1.1rem 0 .3rem; }
 .mobile-link-guide p:last-child { margin-top: 1rem; padding-top: .8rem; border-top: 1px solid var(--line); }
 .mobile-link canvas { width: min(100%, 12.5rem); height: auto; border-radius: .25rem; image-rendering: pixelated; }
@@ -47,5 +58,5 @@
 
 @media (max-width: 28rem) {
   .mobile-link-header { display: grid; grid-template-columns: 1fr auto; row-gap: 0; }
-  .mobile-link-toggle { grid-row: 2; justify-self: start; }
+  .mobile-link-header .mobile-link-toggle { grid-row: 2; justify-self: start; }
 }

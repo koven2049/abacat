@@ -46,6 +46,7 @@ function qrPanel(title, description) {
 
 function connectionGuide(t) {
   const guide = element("article", "", "mobile-link-guide");
+  guide.id = "mobile-link-guide";
   guide.hidden = true;
   guide.append(
     element("p", t("请保持看板运行，并使用手机信任的 HTTPS 证书。",
@@ -54,8 +55,8 @@ function connectionGuide(t) {
     element("p", t("用自己的域名配置 HTTPS 看板。手机连 Wi-Fi 或用流量都能刷新。",
       "Set up HTTPS on your public domain. You can refresh over Wi-Fi or cellular data.")),
     element("h3", t("没有公网域名，用 Tailscale", "Tailscale without a public domain")),
-    element("p", t("手机和主机加入同一个 Tailscale 网络，在主机上用 Tailscale Serve 生成 HTTPS 地址。外出时保持连接就能刷新。",
-      "Join both devices to the same Tailscale network. Use Tailscale Serve on the host for HTTPS. Stay connected to refresh away from home.")),
+    element("p", t("电脑和手机加入同一个 Tailscale 网络。在电脑上用 Tailscale Serve 生成 HTTPS 地址，设为看板的 --origin，再用该地址打开看板扫码。",
+      "Join both devices to the same Tailscale network. On the computer, use Tailscale Serve to get an HTTPS URL. Set it as the dashboard’s --origin and open that URL to scan.")),
     element("h3", t("只在同一局域网使用", "Local network only")),
     element("p", t("为看板配置内网 HTTPS 地址。手机连上主机所在的 Wi-Fi 就能刷新，离开后暂停更新。",
       "Set up a local HTTPS address. Refreshes pause when your phone leaves the host’s network.")),
@@ -67,6 +68,10 @@ function connectionGuide(t) {
 
 export function openMobileLink() {
   const t = (zh, en) => document.documentElement.lang === "zh-CN" ? zh : en;
+  // An external dashboard session is served only on the configured HTTPS origin.
+  const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+  const canScan = location.protocol === "https:" && !loopback;
+  const port = loopback && location.port ? location.port : "8400";
   const modal = element("dialog", "", "mobile-link");
   modal.setAttribute("aria-labelledby", "mobile-link-title");
   const scanTitle = t("手机扫码", "Scan on phone");
@@ -89,6 +94,17 @@ export function openMobileLink() {
   const panels = [dashboard, widget];
   const grid = element("div", "", "mobile-link-panels");
   grid.append(...panels.map(panel => panel.section));
+
+  const hint = element("p", "", "mobile-link-hint");
+  hint.classList.toggle("needs-https", !canScan);
+  const viewGuide = element("button", t("查看连接说明", "View connection guide"), "mobile-link-toggle");
+  viewGuide.type = "button";
+  hint.append(
+    t("无公网域名？电脑和手机都装上 Tailscale，在电脑上运行 ", "No public domain? Install Tailscale on both devices and run "),
+    element("code", `tailscale serve --bg ${port}`),
+    t(" 获取 HTTPS 地址。", " on your computer for HTTPS. "),
+    viewGuide,
+  );
 
   const status = element("p", "", "mobile-link-status");
   status.setAttribute("role", "status");
@@ -136,6 +152,7 @@ export function openMobileLink() {
       const response = await fetch("/api/v1/mobile-link", { ...request, method: "POST" });
       if (!modal.open) return;
       if (response.status === 401) return location.reload();
+      hint.classList.toggle("needs-https", response.status === 403);
       if (!response.ok) throw Error();
       const result = await response.json();
       if (!modal.open) return;
@@ -229,17 +246,26 @@ export function openMobileLink() {
   const actions = element("div", "", "mobile-link-actions");
   actions.append(status, retry);
   const scan = element("div");
-  scan.append(grid, actions, pairing);
+  if (canScan) scan.append(grid, hint, actions, pairing);
+  else scan.append(hint);
   const guide = connectionGuide(t);
-  function showGuide(open) {
+  const backTitle = canScan ? t("返回二维码", "Back to QR codes") : t("返回", "Back");
+  let returnFocus = toggle;
+  function showGuide(open, trigger = toggle) {
+    if (open) returnFocus = trigger;
     scan.hidden = open;
     guide.hidden = !open;
     title.textContent = open ? guideTitle : scanTitle;
-    toggle.textContent = open ? t("返回二维码", "Back to QR codes") : guideTitle;
+    toggle.textContent = open ? backTitle : guideTitle;
+    for (const button of [toggle, viewGuide]) button.setAttribute("aria-expanded", String(open));
     modal.scrollTop = 0;
-    toggle.focus();
+    (open ? toggle : returnFocus).focus();
   }
-  toggle.onclick = () => showGuide(guide.hidden);
+  for (const button of [toggle, viewGuide]) {
+    button.setAttribute("aria-controls", guide.id);
+    button.setAttribute("aria-expanded", "false");
+    button.onclick = () => showGuide(guide.hidden, button);
+  }
   modal.oncancel = event => {
     if (guide.hidden) return;
     event.preventDefault();
@@ -248,5 +274,5 @@ export function openMobileLink() {
   modal.append(header, scan, guide);
   document.body.append(modal);
   modal.showModal();
-  issue();
+  if (canScan) issue();
 }

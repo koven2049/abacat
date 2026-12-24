@@ -2,6 +2,10 @@
 
 [简体中文](docs/CHANGELOG.zh.md)
 
+## 1.2.3 - 2026-12-24
+
+- Show a Tailscale setup hint and a direct link to the connection guide in Scan on phone. Local dashboards show the command with the current port. QR codes and pairing still require HTTPS.
+
 ## 1.2.2 - 2026-12-24
 
 - Align Usage and Compare timelines. Today and yesterday show hourly data without comparing a partial day to a full day. Cost accumulates from the selected start and the distribution defaults to the full range.

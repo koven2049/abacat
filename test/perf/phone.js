@@ -45,7 +45,9 @@ async function checkPhone(browser, { base, password }, capture, checkLayout) {
   page.setDefaultTimeout(7000);
   page.on("pageerror", error => errors.push(error.message));
   page.on("request", request => requests.push(new URL(request.url()).pathname));
-  await context.route("**/*", async route => {
+  // Keep the proxy on the same page as the one-shot pairing routes. Removing
+  // a page handler must not forward a pending poll to the context a second time.
+  await page.route("**/*", async route => {
     if (hold && route.request().url().includes("/usage?format=panel&lang=en")) {
       hold = false;
       await gate.promise;
@@ -119,6 +121,18 @@ async function checkPhone(browser, { base, password }, capture, checkLayout) {
     const guide = page.getByRole("dialog", { name: "Connection guide" });
     const waitForQRs = () => Promise.all([canvases.nth(0).waitFor(), canvases.nth(1).waitFor()]);
     await waitForQRs();
+    const hint = dialog.locator(".mobile-link-hint");
+    const inlineHelp = hint.getByRole("button", { name: "View connection guide" });
+    assert.ok(await hint.isVisible());
+    assert.match(await hint.innerText(), /No public domain\?.*Tailscale.*tailscale serve --bg 8400.*HTTPS/s);
+    assert.ok(await hint.evaluate(el => getComputedStyle(el).backgroundColor === "rgba(0, 0, 0, 0)"));
+    assert.equal(await inlineHelp.getAttribute("aria-expanded"), "false");
+    await inlineHelp.click();
+    await guide.waitFor();
+    assert.equal(await button("Back to QR codes").getAttribute("aria-expanded"), "true");
+    await button("Back to QR codes").click();
+    await waitForQRs();
+    assert.ok(await inlineHelp.evaluate(el => document.activeElement === el));
     assert.equal(scanStyles(), 1);
     assert.equal(count(), 1);
     assert.equal(checks(), 0);
@@ -219,7 +233,9 @@ async function checkPhone(browser, { base, password }, capture, checkLayout) {
     await page.locator("#language").press("Escape");
     await page.locator("#phone-qr").click();
     await page.locator(".mobile-link canvas").first().waitFor();
-    await button("连接说明").click();
+    const zhHint = page.locator(".mobile-link-hint");
+    assert.match(await zhHint.innerText(), /无公网域名？.*Tailscale.*tailscale serve --bg 8400.*HTTPS/s);
+    await button("查看连接说明").click();
     const chinese = page.getByRole("dialog", { name: "连接说明" });
     assert.match(await chinese.innerText(), /公网域名.*Tailscale Serve.*局域网.*当天/s);
     await capture(page, "phone-guide-zh");
@@ -230,6 +246,14 @@ async function checkPhone(browser, { base, password }, capture, checkLayout) {
     assert.equal(count(), 3);
     assert.equal(scanStyles(), 1);
     assert.equal(checks(), 3);
+    await page.route(origin + "/api/v1/mobile-link", route => route.fulfill({ status: 403 }), { times: 1 });
+    await page.locator("#phone-qr").click();
+    await page.locator(".mobile-link-hint.needs-https").waitFor();
+    await button("查看连接说明").click();
+    await chinese.waitFor();
+    await button("关闭").click();
+    await page.locator(".mobile-link").waitFor({ state: "detached" });
+    assert.equal(await page.locator("#phone-qr").evaluate(el => document.activeElement === el), true);
     await page.locator("#appearance summary").click();
     await choose("language", "en");
     await page.locator("#language").press("Escape");

@@ -166,8 +166,11 @@ local loopback address points to the device opening it. Use a protected public
 domain or [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve)
 on a Tailscale network shared by the host and phone to refresh away from home.
 With a LAN-only address, updates pause when the phone leaves the network.
-**Connection guide** next to the codes compares the options. **Back to QR codes**
-keeps the original expiry time.
+
+On a local address, **Scan on phone** highlights the Tailscale command with the
+current port. Select **View connection guide** to compare connection options.
+Open the configured HTTPS URL to generate QR codes. The hint stays below them.
+**Back to QR codes** keeps the original expiry time.
 
 On a computer, **Mobile** (`#mobile`) at the end of the navigation opens an interactive phone
 preview. The navigation stays in place. Click **Usage** to return. Phones open **Overview** by default.

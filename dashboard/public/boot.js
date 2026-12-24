@@ -104,7 +104,7 @@ const requests = prepare(mobile ? "#mobile" : location.hash, language);
 const ready = new Promise((resolve) => {
   document.addEventListener("DOMContentLoaded", resolve, { once: true });
 });
-if (!guest && !mobile && location.protocol === "https:") ready.then(() => {
+if (!guest && !mobile) ready.then(() => {
   const button = document.getElementById("phone-qr");
   if (!button) return;
   button.hidden = false;
