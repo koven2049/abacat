@@ -1,4 +1,5 @@
 import { rangeDays, shiftDate } from "./usage-days.mjs";
+import { splitRankRows } from "./usage-math.mjs";
 
 const modelGroups = [
   [/^(?:chat)?gpt(?:[-_ .\d]|$)|^codex(?:[-_ .]|$)/, "GPT", "OpenAI"],
@@ -202,10 +203,10 @@ export function distribution(list, days) {
     .filter((item) => item.amount != null && item.amount !== 0)
     .sort((a, b) => b.amount - a.amount);
   const total = totalOf(items.map((item) => item.amount));
-  const rest = items.length > 5 ? items.slice(4) : [];
+  const { leaders, tail } = splitRankRows(items);
   return {
-    items: rest.length ? items.slice(0, 4) : items,
-    rest,
+    items: leaders,
+    rest: tail,
     total,
     negative: items.some((item) => item.amount < 0),
   };

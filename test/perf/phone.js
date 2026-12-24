@@ -109,7 +109,10 @@ async function checkPhone(browser, { base, password }, capture, checkLayout) {
     assert.equal(scanStyles(), 0);
     const dialog = page.getByRole("dialog", { name: "Scan on phone" });
     assert.equal(await dialog.count(), 0);
-    await page.clock.install();
+    // Advancing through pairing expiry must not cross the fixture's UTC day boundary.
+    const noon = new Date();
+    noon.setUTCHours(12, 0, 0, 0);
+    await page.clock.install({ time: noon });
     await page.locator("#phone-qr").click();
     const canvases = dialog.locator("canvas");
     const help = button("Connection guide");

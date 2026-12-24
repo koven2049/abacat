@@ -140,3 +140,72 @@ test("losing both claim replies preserves the signing key for a fresh one-time c
   assert.equal(fs.existsSync(pendingFile), false);
   assert.equal(uploads, 1);
 });
+
+test("two HTTPS destinations share collection but keep signatures, scheduling and retries separate", async (t) => {
+  const home = isolated(t);
+  const primary = "https://personal.example.test", secondary = "https://demo.example.test";
+  const known = new Map(), sends = [];
+  let running = false, scans = 0, collects = 0, unavailable;
+  const client = createLinkedClient({
+    jobs: { enable() { running = true; }, disable() { running = false; }, status: () => running },
+    inspectSources() { scans++; return []; },
+    collect(db) { collects++; return require("../lib/ledger-store.js").sync(db); },
+  });
+  t.mock.method(globalThis, "fetch", async (url, { method, headers, body, redirect }) => {
+    assert.equal(redirect, "error");
+    const payload = JSON.parse(body);
+    if (method === "POST") {
+      const requestId = randomBytes(16).toString("base64url");
+      const range = url.origin === secondary ? payload.settings.today : null;
+      known.set(url.origin, { key: payload.publicKey, requestId, range });
+      return Response.json({ registered: true, ledgerId: payload.ledgerId, connection: { requestId, range, autoSync: true } });
+    }
+    const { key, requestId, range } = known.get(url.origin);
+    assert.equal(headers.Authorization, undefined);
+    if (method === "PATCH") {
+      assert.equal(payload.requestId, requestId);
+      return Response.json({ updated: true });
+    }
+    const prefix = Buffer.from("aiusage-daily-snapshot-v1\n" + payload.ledger_id + "\n");
+    assert.ok(verify(null, Buffer.concat([prefix, body]), key, Buffer.from(headers["X-Aiusage-Signature"], "base64url")));
+    assert.equal(payload.connection.requestId, requestId);
+    assert.deepEqual(payload.connection.range, range);
+    sends.push(url.origin);
+    return Response.json({ updated: true }, { status: unavailable === url.origin ? 503 : 200 });
+  });
+  const code = randomBytes(32).toString("base64url");
+  await client.connect({ origin: primary, code });
+  await assert.rejects(client.connect({ origin: primary + ":443/", code, secondary: true }),
+    { code: "DEVICE_ALREADY_LINKED" });
+  await client.connect({ origin: secondary, code, secondary: true, history: "today" });
+  assert.notEqual(known.get(primary).key, known.get(secondary).key);
+  assert.equal((await client.status()).history, "all");
+  assert.equal((await client.status(true)).history, "today");
+  const dir = path.join(home, ".abacat-device-link");
+  const file = path.join(dir, "secondary-connection.json");
+  if (process.getuid) assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  assert.equal(fs.readFileSync(file, "utf8").includes(code), false);
+  for (unavailable of [secondary, primary, undefined]) {
+    sends.length = scans = collects = 0;
+    if (unavailable) await assert.rejects(client.runBackground(), { code: "DEVICE_LINKED_UPLOAD_PENDING" });
+    else await client.runBackground();
+    assert.deepEqual(sends, [primary, secondary]);
+    assert.equal(scans, 1);
+    assert.equal(collects, 1);
+    assert.equal((await client.status()).pending, unavailable === primary);
+    assert.equal((await client.status(true)).pending, unavailable === secondary);
+  }
+  await client.setAutoSync(false, true);
+  assert.equal(running, true);
+  sends.length = 0;
+  await client.runBackground();
+  assert.deepEqual(sends, [primary]);
+  await client.setAutoSync(true, true);
+  await client.disable(true);
+  assert.equal(running, true);
+  assert.equal(fs.existsSync(file), false);
+  await client.syncNow();
+  await client.disable();
+  assert.equal(running, false);
+  assert.equal(fs.readdirSync(dir).some(name => name.startsWith("key-")), false);
+});

@@ -1,6 +1,6 @@
-const MAX_LEADERS = 5;
-const MIN_SHARE = 0.05;
-const OTHER_COLOR = MAX_LEADERS + 1;
+import { RANK_ROWS, splitRankRows } from "./usage-math.mjs";
+
+const OTHER_COLOR = RANK_ROWS + 1;
 const METRICS = ["read", "hit"];
 const COUNTERS = ["read", "input", "write"];
 
@@ -62,16 +62,9 @@ function distribution(rows, dimension, filter, compare, unknown) {
   const total = groups.reduce((sum, group) => addCache(sum, group.cache), emptyCache());
   const corrected = groups.some(group => group.cache.read < 0);
   const hasShares = total.read > 0 && !corrected;
-  const leaders = [];
-  const tail = [];
-  for (const group of groups) {
-    const isLeader = !leaders.length || !hasShares || group.cache.read / total.read >= MIN_SHARE;
-    if (isLeader && leaders.length < MAX_LEADERS) {
-      leaders.push({ ...group, color: leaders.length + 1 });
-    } else {
-      tail.push({ ...group, color: OTHER_COLOR });
-    }
-  }
+  const { leaders, tail } = splitRankRows(groups);
+  leaders.forEach((group, index) => { group.color = index + 1; });
+  tail.forEach(group => { group.color = OTHER_COLOR; });
   const other = tail.length ? {
     color: OTHER_COLOR,
     count: tail.length,

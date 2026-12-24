@@ -65,6 +65,7 @@ const assets = {
   "/usage.css": ["text/css; charset=utf-8", ...dateStyles, "usage.css", "session.css", "cache.css"],
   "/prices.css": ["text/css; charset=utf-8", "core.css", "styles.css", "prices.css"],
   "/signin.css": ["text/css; charset=utf-8", "core.css", "signin.css", "tasks.css"],
+  "/guide.css": ["text/css; charset=utf-8", "core.css", "guide.css"],
   "/app.js": ["text/javascript; charset=utf-8", "core-ui.mjs", "usage-start.js"],
   "/usage-app.js": ["text/javascript; charset=utf-8", "core-ui.mjs", "core-controls.mjs", "usage-days.mjs", "usage-view.mjs", "app.js"],
   "/shell.js": [js, "core-ui.mjs", "core-controls.mjs", "app.js"],
@@ -98,7 +99,7 @@ const securityHeaders = {
   "Referrer-Policy": "same-origin",
   "X-Content-Type-Options": "nosniff",
 };
-const hsts = "max-age=86400";
+const hsts = "max-age=31536000";
 const prefix = "/api/v1";
 
 function countsRequested(params) {
@@ -268,17 +269,126 @@ function prepareDashboard({ allowAnonymous = false } = {}) {
   return { files, assetPrefix, landing, activeCsp, anonymousTemplate };
 }
 
+function publicDemo(origin, signin) {
+  const title = "账房猫 Abacat | Claude Code、Codex 的 Token 用量与费用统计";
+  const summary = "查看 Claude Code、Codex 等工具的 Token 用量、缓存命中率和预估费用。";
+  const description = summary + "匿名登录体验账房猫看板，或从 GitHub 安装到本机。";
+  const install = "https://github.com/koven2049/abacat";
+  const guide = `${origin}/guides/cache-hit-rate`;
+  const updated = "2026-12-23";
+  const intro = `<div class="demo-intro">
+    <p data-en="See token usage, cache hit rates and estimated costs for Claude Code, Codex and other tools.">${summary}</p>
+    <a href="${install}/blob/main/README.zh.md#快速开始" class="demo-zh">在 GitHub 查看安装指南</a>
+    <a href="${install}#quick-start" class="demo-en">View installation instructions on GitHub</a>
+    <a href="/guides/cache-hit-rate" class="demo-zh">缓存命中率怎么算？看示例</a>
+    <a href="/guides/cache-hit-rate" class="demo-en">How is the cache hit rate calculated?</a>
+  </div>`;
+  const structured = {
+    "@context": "https://schema.org",
+    "@graph": [
+      { "@type": "WebSite", "name": "账房猫 Abacat", "url": origin + "/", "inLanguage": "zh-CN" },
+      { "@type": "SoftwareApplication", "name": "账房猫 Abacat", "url": origin + "/", "operatingSystem": "macOS, Linux, Windows",
+        "applicationCategory": "DeveloperApplication",
+        "description": description, "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" } },
+    ],
+  };
+  const template = signin
+    .replace("<title>账房猫</title>", `<title data-en="Abacat | Token usage and costs for Claude Code and Codex">${title}</title>
+  <meta name="description" content="${description}">
+  <link rel="canonical" href="${origin}/">
+  <meta property="og:url" content="${origin}/">
+  <meta property="og:type" content="website">
+  <script type="application/ld+json">${JSON.stringify(structured).replace(/</g, "\\u003c")}</script>`)
+    .replace(/<meta property="og:title"[^>]*>/, `<meta property="og:title" content="${title}">`)
+    .replace(/<meta property="og:description"[^>]*>/, `<meta property="og:description" content="${description}">`)
+    .replace('property="og:image" content="/', `property="og:image" content="${origin}/`)
+    .replace('<h1 id="login-title" data-en="Sign in">登录</h1>',
+      `<h1 id="login-title" data-seo-title="1" data-en="Abacat | Token usage and costs for Claude Code and Codex">${title}</h1>`)
+    .replace("<!-- DEMO_INTRO -->", intro)
+    .replace("<!-- PUBLIC_TASKS_DATA -->", `<noscript><div class="public-tasks">${intro}</div></noscript><!-- PUBLIC_TASKS_DATA -->`);
+  const guideHtml = `<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>缓存命中率怎么算？Token 用量与预估费用示例 | 账房猫 Abacat</title>
+<meta name="description" content="用一组 10,000 Token 的示例说明账房猫如何计算缓存命中率，为什么预估费用会和订阅账单不同，以及本机复现步骤。">
+<link rel="canonical" href="${guide}">
+<meta property="og:url" content="${guide}">
+<meta property="og:type" content="article">
+<meta property="og:title" content="缓存命中率怎么算？ | 账房猫 Abacat">
+<meta property="og:description" content="用一组 10,000 Token 的示例说明缓存命中率、费用估算口径与本机复现步骤。">
+<link rel="stylesheet" href="/guide.css">
+</head>
+<body>
+<main class="guide">
+<h1>缓存命中率怎么算？一个 10,000 Token 的算例</h1>
+<p class="lede">账房猫 Abacat 统计 Claude Code、Codex 等工具的 Token 用量、缓存命中率和预估费用。下面用同一组示例拆开说明计算口径。</p>
+<h2>示例数据</h2>
+<div class="example">
+<dl>
+<dt>总输入</dt><dd>10,000 Token</dd>
+<dt>缓存写入</dt><dd>1,000 Token</dd>
+<dt>缓存读取</dt><dd>6,000 Token</dd>
+<dt>未缓存输入</dt><dd>3,000 Token</dd>
+</dl>
+<p>缓存命中率 = 缓存读取 ÷ 全部输入 = 6,000 ÷ (6,000 + 1,000 + 3,000) = 60%。</p>
+</div>
+<h2>口径说明</h2>
+<ul>
+<li>全部输入包括未缓存输入、缓存读取和缓存写入三部分；多次请求先分别汇总各项 Token，再计算比例。</li>
+<li>没有输入时显示「—」，避免把 0 当作命中率。</li>
+<li>旧设备或旧客户端可能缺少缓存计数，缓存分析会注明缺报，不把缺失当作 0。</li>
+<li>命中率只描述输入 Token 的构成，不代表费用节省比例；不同模型的缓存读取费率不同。</li>
+</ul>
+<h2>为什么预估费用和订阅账单不同</h2>
+<p>看板的美元列是按模型 API 价目估算的等价费用。客户端直接提供费用时，账本保留客户端记录；缺少金额时才按价目估算。</p>
+<p>订阅套餐（例如月付订阅）的扣款方式与按 Token 计价的 API 不同，所以预估费用不能用来推断订阅实际扣款。实际费用请以厂商账单为准。</p>
+<p>估算使用的价表带版本、生效日期和来源；价表缺失或未匹配时显示不可用或部分已知。你可以为模型填写本地价格，或关联到另一个模型的费率；手填价格优先，刷新时保留。</p>
+<h2>在本机复现</h2>
+<ol>
+<li>按<a href="${install}#quick-start">安装指南</a>在本机安装并启动账房猫。</li>
+<li>运行你的 AI 工具产生用量，等待账本同步。</li>
+<li>在看板查看「缓存」视图：汇总命中率、费用与缺报说明。</li>
+</ol>
+<h2>看匿名演示</h2>
+<div class="next">
+<a href="/">打开账房猫演示首页</a>
+<a href="${install}/blob/main/README.zh.md#快速开始">在 GitHub 查看安装指南</a>
+<a href="${install}/blob/main/docs/pricing.zh.md">阅读定价与本地覆盖说明</a>
+</div>
+</main>
+</body>
+</html>
+`;
+  const robots = `User-agent: *\nAllow: /\nSitemap: ${origin}/sitemap.xml\n`;
+  const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>${origin}/</loc><lastmod>${updated}</lastmod></url>
+  <url><loc>${guide}</loc><lastmod>${updated}</lastmod></url>
+</urlset>\n`;
+  return { template, files: {
+    "/robots.txt": prepareAsset(Buffer.from(robots), "text/plain; charset=utf-8"),
+    "/sitemap.xml": prepareAsset(Buffer.from(sitemap), "application/xml; charset=utf-8"),
+    "/guides/cache-hit-rate": prepareAsset(Buffer.from(guideHtml), "text/html; charset=utf-8", 11),
+  } };
+}
+
 function createServer({ dataDir, origin, revision = null, trustedProxy = false, enableExternalApi = false,
   allowAnonymous = false, autoRefreshSeconds = 0, staleAfterSeconds, collection = createCollection(),
   verificationDir = defaultVerificationDir, trafficOrigin = process.env.AIUSAGE_DASHBOARD_TRAFFIC_ORIGIN,
+  searchOrigin = process.env.AIUSAGE_DASHBOARD_SEARCH_ORIGIN,
   deploymentDir = path.resolve(__dirname, "..") }) {
   const { files, assetPrefix, landing, activeCsp, anonymousTemplate } = prepareDashboard({ allowAnonymous });
+  const demo = allowAnonymous && origin?.startsWith("https://") && searchOrigin === origin
+    ? publicDemo(origin, anonymousTemplate) : null;
   const traffic = allowAnonymous && origin?.startsWith("https://") && trafficOrigin === origin
     ? require("./traffic.js").createTraffic(origin, deploymentDir) : null;
   if (traffic) files["/visible-time.js"] = prepareAsset(fs.readFileSync(path.join(publicDir, "visible-time.js")), js);
   let anonymousAsset = { at: 0, json: "", asset: null };
   // Embed the public aggregate in the sign-in HTML so the page needs no extra request.
-  function anonymousLanding() {
+  function anonymousLanding(showDemo) {
     const now = Date.now();
     if (now - anonymousAsset.at > 15000) {
       let json = "";
@@ -288,14 +398,15 @@ function createServer({ dataDir, origin, revision = null, trustedProxy = false, 
         if ((data.categories ?? []).some((row) => row.sessions || row.tokens)) json = JSON.stringify(data);
       } catch { /* sign-in still works without the public aggregate */ }
       if (json !== anonymousAsset.json || !anonymousAsset.asset) {
-        const html = json
-          ? anonymousTemplate.replace("<!-- PUBLIC_TASKS_DATA -->",
+        const render = template => json
+          ? template.replace("<!-- PUBLIC_TASKS_DATA -->",
             () => `<script id="public-tasks-data" type="application/json">${json.replace(/</g, "\\u003c")}</script>`)
-          : anonymousTemplate.replace("<!-- PUBLIC_TASKS_DATA -->", "");
-        anonymousAsset = { at: now, json, asset: prepareAsset(Buffer.from(html), "text/html; charset=utf-8", 11) };
+          : template.replace("<!-- PUBLIC_TASKS_DATA -->", "");
+        const prepare = template => prepareAsset(Buffer.from(render(template)), "text/html; charset=utf-8", 11);
+        anonymousAsset = { at: now, json, asset: prepare(anonymousTemplate), demo: demo && prepare(demo.template) };
       } else anonymousAsset.at = now;
     }
-    return anonymousAsset.asset;
+    return showDemo ? anonymousAsset.demo : anonymousAsset.asset;
   }
   const auth = createAuth({ dataDir, origin, trustedProxy, allowAnonymous });
   const settings = path.join(dataDir, "devices.json");
@@ -469,17 +580,20 @@ function createServer({ dataDir, origin, revision = null, trustedProxy = false, 
     // Open PWAs can first load widget setup after a deployment. Its template fetch rejects redirects.
     const staleWidget = !Object.hasOwn(files, pathname) &&
       /^\/assets\/[a-f0-9]{16}(\/(?:widget-setup\.mjs|iphone-widget\.txt))$/.exec(pathname)?.[1];
-    if ((method === "GET" || method === "HEAD") && (pathname === "/" || staleWidget || Object.hasOwn(files, pathname))) {
+    const showDemo = demo && transport.secure && transport.origin === origin;
+    const searchFile = showDemo && Object.hasOwn(demo.files, pathname) && !auth.setupRequired() && demo.files[pathname];
+    if ((method === "GET" || method === "HEAD") && (pathname === "/" || searchFile || staleWidget || Object.hasOwn(files, pathname))) {
       const entrypoint = pathname === "/";
-      context.path = entrypoint ? "/" : "/assets";
+      context.path = entrypoint || searchFile ? pathname : "/assets";
       const role = entrypoint ? auth.session(req) : null;
       const active = role === "admin" || role === "guest";
       if (active) res.setHeader("Content-Security-Policy", activeCsp);
       let file = entrypoint
         ? role === "admin" ? landing.active
           : role === "guest" ? landing.guest
-          : auth.setupRequired() ? landing.setup : anonymousLanding()
-        : files[staleWidget || pathname];
+          : auth.setupRequired() ? landing.setup : anonymousLanding(showDemo)
+        : searchFile || files[staleWidget || pathname];
+      if (showDemo && entrypoint && (active || file === landing.setup)) res.setHeader("X-Robots-Tag", "noindex");
       if (traffic && entrypoint && role !== "admin" && file !== landing.setup) {
         const id = traffic.begin(req, res, transport, url);
         if (id) {

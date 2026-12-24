@@ -232,7 +232,7 @@ async function claimOverHttps(url, code, payload, ledgerId) {
 }
 
 async function enrollDevice({ origin, file, code, passphrase, name, onAttempt, onLinked, getAgents,
-  autoSync = true, history = "all", onProgress }) {
+  autoSync = true, history = "all", onProgress, syncPrices = true }) {
   if (!validCode(code)) throw clientError("Paste the one-time code from the dashboard.", "DEVICE_INVALID_CODE");
   const url = new URL(origin);
   if (url.protocol !== "https:" || url.origin !== origin.replace(/\/$/, "")) {
@@ -291,7 +291,7 @@ async function enrollDevice({ origin, file, code, passphrase, name, onAttempt, o
         throw clientError("Rebuild the local ledger before uploading usage.", "DEVICE_RULES_PENDING");
       }
       await onProgress?.("uploading");
-      const snapshot = await pushSnapshot(url, file, passphrase, { agents, autoSync: effectiveAutoSync });
+      const snapshot = await pushSnapshot(url, file, passphrase, { agents, autoSync: effectiveAutoSync, syncPrices });
       return { ...snapshot, ...linked, autoSync: effectiveAutoSync,
         warning: receipt.warning === "DEVICE_NAME_NOT_SAVED" ? receipt.warning : null };
     } catch (error) {

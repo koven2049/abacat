@@ -264,6 +264,17 @@ uncommitted changes. Deployment updates the host to the published revision and k
 
 </details>
 
+## Search discovery for a public demo
+
+For a public demo with anonymous access enabled and an administrator password set,
+set `AIUSAGE_DASHBOARD_SEARCH_ORIGIN=https://<demo-host>` for `ui serve` to match
+`--origin` exactly, without a trailing slash. Restart the service. On that HTTPS origin,
+the signed-out landing page includes a bilingual introduction, installation link and
+canonical URL. `/robots.txt` points to `/sitemap.xml`, which lists only the home page.
+Signed-in dashboards and password setup pages send `noindex`. Search discovery is off
+by default and independent of traffic logging. Unset the variable and restart to
+disable it. Access controls stay in effect.
+
 ## Public demo traffic
 
 Traffic logging is off by default. On a public demo with anonymous access enabled, set

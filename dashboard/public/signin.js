@@ -5,7 +5,10 @@ let setupRequired = settings.dataset.initialSession === "setup";
 
 function showLogin(needsSetup = false) {
   setupRequired = needsSetup;
-  byId("login-title").textContent = setupRequired ? t("设置密码", "Set a password") : t("登录", "Sign in");
+  const loginTitle = byId("login-title");
+  if (!loginTitle.dataset.seoTitle) {
+    loginTitle.textContent = setupRequired ? t("设置密码", "Set a password") : t("登录", "Sign in");
+  }
   byId("password-setup").hidden = !setupRequired;
   loginForm.hidden = setupRequired;
   if (anonymousButton) anonymousButton.hidden = setupRequired || !allowAnonymous;

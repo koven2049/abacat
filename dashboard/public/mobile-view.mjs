@@ -1,7 +1,7 @@
 import { createTrendChart } from "./mobile-chart.mjs";
 import { mobileUsage, widgetLeaders, delta, dailyTrend, hourlyTrend, todayTrend } from "./mobile-usage.mjs";
 import { shiftDate } from "./usage-days.mjs";
-import { deviceChoices, splitUsageRanks, sumUsage } from "./usage-math.mjs";
+import { deviceChoices, RANK_ROWS, splitUsageRanks, sumUsage } from "./usage-math.mjs";
 import { renderCacheSummary } from "./session-format.mjs";
 
 const icons = {
@@ -402,7 +402,7 @@ export function createMobileView({ screen, sheet, state: s, t, api, language, cl
     const rows = agents ? data.groups.agent : data.groups.model.filter(row => row.totalTokens !== 0);
     if (!agents && data.incompleteModels) section.append(modelNotice());
     if (!rows.length && data.total.totalTokens === 0) section.append(empty());
-    for (const [i, row] of rows.slice(0, 5).entries()) {
+    for (const [i, row] of rows.slice(0, RANK_ROWS).entries()) {
       const meter = el("meter");
       meter.min = 0;
       meter.max = Math.max(1, data.total.totalTokens, Math.abs(row.totalTokens));

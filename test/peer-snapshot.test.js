@@ -2,8 +2,9 @@
 
 const assert = require("node:assert/strict");
 const { spawnSync } = require("node:child_process");
-const { randomBytes, randomUUID } = require("node:crypto");
+const { createPublicKey, randomBytes, randomUUID, verify } = require("node:crypto");
 const { once } = require("node:events");
+const { gunzipSync } = require("node:zlib");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -12,7 +13,7 @@ const { put, openLedger, revision } = require("../lib/ledger-store.js");
 const { listPeerReports, queryPeerReport, writePeerConfig } = require("../lib/ledger-peer.js");
 const { query } = require("../lib/ledger-query.js");
 const { sessionId, recentTaskCoverage } = require("../lib/session-report.js");
-const { snapshotPayload, validateSnapshot } = require("../lib/snapshot.js");
+const { acceptSnapshot, snapshotPayload, validateSnapshot } = require("../lib/snapshot.js");
 const { setPassword } = require("../dashboard/auth.js");
 const { createServer } = require("../dashboard/server.js");
 const { adminReport, publicSummary } = require("../dashboard/tasks.js");
@@ -40,6 +41,18 @@ function insertFact(db, rev, date, model = "fixture", key = date) {
 }
 
 const encode = (report, version, window, part) => Buffer.from(JSON.stringify({ version, report, window, part }));
+const compactPayload = (db, previous, limit) => snapshotPayload(db, previous, encode, 2, limit, undefined, { compact: true });
+const sentCheckpoint = ({ report, checkpoint }) => ({
+  revision: report.revision, lastSync: report.lastSync, fullAt: Date.now(), checkpoint,
+});
+
+function insertTaskFixture(db) {
+  const { schema } = require("../lib/task-history.js");
+  schema(db);
+  const now = Date.now();
+  db.prepare(`INSERT INTO task_sessions (file_id,source,session,title,first_at,last_at)
+    VALUES ('fixture','codex','private-session-0','private title',?,?)`).run(now, now);
+}
 
 test("daily and hourly models omit private labels without dropping totals", (t) => {
   fixture(t);
@@ -158,6 +171,95 @@ test("backfilling an older session refreshes the snapshot without a billing revi
   } finally { db.close(); }
 });
 
+test("compact snapshots replace only changed days, including deletions, and keep the hourly report", t => {
+  fixture(t);
+  const db = openLedger(true);
+  t.after(() => db.close());
+  const rev = revision(db, "fixture", {}, "fixture");
+  const now = Date.parse(syncAt);
+  put(db, "last_sync", now);
+  for (const date of ["2024-01-01", "2024-07-21", "2024-07-25", "2024-07-28", "2024-07-31"])
+    insertFact(db, rev, date);
+  const full = compactPayload(db, {});
+  const previous = sentCheckpoint(full);
+  assert.equal(full.full, true);
+  assert.equal(Object.keys(full.checkpoint.days).length, 90);
+  assert.doesNotMatch(JSON.stringify(full.checkpoint), /fixture|codex/);
+  assert.doesNotMatch(full.parts[0].body.toString(), /checkpoint/);
+
+  const quiet = compactPayload(db, previous);
+  const quietWindow = JSON.parse(quiet.parts[0].body).window;
+  assert.equal(quietWindow.from, quietWindow.to);
+  assert.deepEqual(quiet.report.rows, []);
+  assert.deepEqual(quiet.checkpoint, full.checkpoint);
+  for (const key of ["hourly", "hourlyTools", "hourlyModelCosts", "hourlyCache", "earlierHourly"])
+    assert.deepEqual(quiet.report[key], full.report[key]);
+
+  db.prepare("UPDATE facts SET payload=json_set(payload,'$.model','corrected') WHERE key='2024-07-21'").run();
+  const corrected = compactPayload(db, previous);
+  const correctedDate = corrected.report.rows[0].date;
+  assert.equal(corrected.report.revision, previous.revision);
+  assert.equal(corrected.report.lastSync, previous.lastSync);
+  assert.deepEqual(corrected.report.rows.map(row => row.models), [["corrected"]]);
+  assert.deepEqual(JSON.parse(corrected.parts[0].body).window, { from: correctedDate, to: correctedDate });
+
+  const deletion = revision(db, "fixture correction", {}, "fixture");
+  const removedDate = full.report.rows.find(row => row.date > "2024-07-26" && row.date < "2024-07-30").date;
+  db.prepare("UPDATE facts SET until_rev=? WHERE key='2024-07-28'").run(deletion);
+  put(db, "last_sync", now + 1_000);
+  const changed = compactPayload(db, previous);
+  const { window } = JSON.parse(changed.parts[0].body);
+  assert.deepEqual(window, { from: correctedDate, to: removedDate });
+  assert.equal(changed.checkpoint.days[removedDate], null);
+  const { report: merged } = acceptSnapshot(full.report, null, changed.report, { window });
+  assert.deepEqual(merged.rows.map(({ date, models }) => ({ date, models })),
+    full.report.rows.filter(row => row.date !== removedDate).map(({ date, models }) =>
+      ({ date, models: date === correctedDate ? ["corrected"] : models })));
+
+  const damaged = structuredClone(previous);
+  delete damaged.checkpoint.days[removedDate];
+  const fallback = compactPayload(db, damaged);
+  assert.deepEqual(fallback.report.rows, snapshotPayload(db, previous, encode).report.rows);
+  assert.equal(Object.keys(fallback.checkpoint.days).length, 90);
+
+  const backfill = revision(db, "fixture backfill", {}, "fixture");
+  insertFact(db, backfill, "2024-01-02");
+  assert.equal(compactPayload(db, previous).full, true);
+  assert.equal(compactPayload(db, { ...previous, fullAt: Date.now() - 7 * 86_400_000 }).full, true);
+});
+
+test("compact checkpoints only acknowledge details included after size fitting", t => {
+  fixture(t);
+  const db = openLedger(true);
+  t.after(() => db.close());
+  const rev = revision(db, "fixture", {}, "fixture");
+  put(db, "last_sync", Date.parse(syncAt));
+  const insert = db.prepare("INSERT INTO facts VALUES ('codex',?,?,NULL,?)");
+  for (let i = 0; i < 25; i++) {
+    insert.run(String(i), rev, JSON.stringify({ source: "codex", model: "fixture", time: Date.parse(syncAt),
+      session: "private-session-" + i, total: 1, input: 1, output: 0, write: 0, read: 0, cost: 0 }));
+  }
+  insertTaskFixture(db);
+  const fitted = compactPayload(db, {}, 1500);
+  assert.ok(fitted.parts[0].body.length <= 1500);
+  assert.equal(fitted.report.rows[0].sessionUsage, undefined);
+  assert.equal(fitted.report.taskSessions, undefined);
+  assert.equal(fitted.checkpoint.taskSessions, null);
+
+  const restored = compactPayload(db, sentCheckpoint(fitted));
+  assert.equal(restored.report.rows[0].sessionUsage.length, 25);
+  assert.equal(restored.report.taskSessions.length, 1);
+  assert.match(restored.checkpoint.taskSessions, /^[a-f0-9]{64}$/);
+  const quiet = compactPayload(db, sentCheckpoint(restored));
+  assert.equal(quiet.report.taskSessions, undefined);
+  assert.deepEqual(quiet.checkpoint, restored.checkpoint);
+
+  db.prepare("UPDATE task_sessions SET category=1").run();
+  const changed = compactPayload(db, sentCheckpoint(restored));
+  assert.equal(changed.report.taskSessions[0].category, 1);
+  assert.notEqual(changed.checkpoint.taskSessions, restored.checkpoint.taskSessions);
+});
+
 test("snapshot planning detects a concurrent backdated revision and includes the correction", (t) => {
   fixture(t);
   const writer = openLedger(true);
@@ -256,11 +358,12 @@ test("multipart snapshots drop tool detail first when only hourly totals fit in 
     put(db, "last_sync", Date.parse(syncAt));
     for (const letter of "abcdef") insertFact(db, rev, "2024-01-01", letter.repeat(256), letter);
     insertFact(db, rev, "2024-08-01", "d".repeat(256));
-    const { hourlyTools, hourlyModelCosts, ...totals } = snapshotPayload(db, {}, encode).report;
+    insertTaskFixture(db);
+    const { hourlyTools, hourlyModelCosts, taskSessions, ...totals } = snapshotPayload(db, {}, encode).report;
     const last = totals.rows.at(-1);
     const limit = encode({ ...totals, rows: [last] }, 3, { from: last.date, to: last.date },
       { index: 1, count: 2 }).length;
-    const plan = snapshotPayload(db, {}, encode, 2, limit);
+    const plan = compactPayload(db, {}, limit);
     assert.equal(plan.version, 3);
     assert.equal(plan.parts.length, 2);
     const [first, second] = plan.parts.map(({ body }) => JSON.parse(body).report);
@@ -272,6 +375,9 @@ test("multipart snapshots drop tool detail first when only hourly totals fit in 
     assert.deepEqual(second.earlierHourly, totals.earlierHourly);
     assert.equal(second.hourlyTools, undefined);
     assert.equal(second.hourlyModelCosts, undefined);
+    assert.equal(taskSessions.length, 1);
+    assert.equal(second.taskSessions, undefined);
+    assert.equal(plan.checkpoint.taskSessions, null);
     assert.deepEqual([...first.rows, ...second.rows], totals.rows);
   } finally { db.close(); }
 });
@@ -796,6 +902,7 @@ test("HTTPS sender advances the full checkpoint only after every oversized part 
   writePeerConfig({ id: "fixture" });
   const passphrase = "synthetic multipart test";
   keypair(keyFile, passphrase);
+  const publicKey = createPublicKey(fs.readFileSync(keyFile + ".pub"));
   const db = openLedger(true);
   const rev = revision(db, "fixture", {}, "fixture");
   try {
@@ -820,9 +927,13 @@ test("HTTPS sender advances the full checkpoint only after every oversized part 
 
   let failSecond = true;
   const seen = [];
-  const fetch = t.mock.method(globalThis, "fetch", (_url, { body }) => {
-    assert.ok(body.length <= 16 * 1024 * 1024);
-    const { version, revision, part, name, hourly, earlierHourly, hourlyTools, hourlyModelCosts } = JSON.parse(body);
+  const fetch = t.mock.method(globalThis, "fetch", (_url, { body, headers }) => {
+    assert.equal(headers["Content-Encoding"], "gzip");
+    const plain = gunzipSync(body);
+    assert.ok(plain.length <= 16 * 1024 * 1024);
+    const { version, ledger_id, revision, part, name, hourly, earlierHourly, hourlyTools, hourlyModelCosts } = JSON.parse(plain);
+    const signed = Buffer.concat([Buffer.from(`aiusage-daily-snapshot-v1\n${ledger_id}\n`), body]);
+    assert.equal(verify(null, signed, publicKey, Buffer.from(headers["X-Aiusage-Signature"], "base64url")), true);
     assert.equal(name, os.hostname().slice(0, 100));
     assert.equal(version, 3);
     assert.equal(revision, rev);
@@ -840,7 +951,7 @@ test("HTTPS sender advances the full checkpoint only after every oversized part 
       assert.equal(hourlyTools, undefined);
       assert.equal(hourlyModelCosts, undefined);
     }
-    return Response.json({ accepted: true, complete, updated: complete });
+    return Response.json({ accepted: true, complete, updated: complete }, { headers: { "X-Aiusage-Snapshot": "compact-v1" } });
   });
   const origin = "https://synthetic-receiver.example.test";
   await assert.rejects(pushSnapshot(origin, keyFile, passphrase), /HTTP 502/);
@@ -857,4 +968,6 @@ test("HTTPS sender advances the full checkpoint only after every oversized part 
   assert.equal(checkpoint.revision, rev);
   assert.equal(checkpoint.lastSync, syncAt);
   assert.ok(Number.isFinite(checkpoint.fullAt));
+  assert.equal(Object.keys(checkpoint.checkpoint.days).length, 90);
+  assert.equal(checkpoint.checkpoint.taskSessions, null);
 });

@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const http = require("node:http");
 const crypto = require("node:crypto");
+const { gzipSync, gunzipSync } = require("node:zlib");
 const { requestTransport } = require("./auth.js");
 const { agentStatuses, deviceName, filterHistory, friendlyName, historyRange, isRequestId, stricterRange,
   validRange } = require("./link-policy.js");
@@ -186,9 +187,11 @@ function saveConnectionStatus(dataDir, id, entry, body) {
 function parseSnapshot(id, body, localId) {
   const value = parseObject(body);
   const { name, revision, lastSync, rows, hourly, hourlyTools, hourlyModelCosts, earlierHourly, hourlyCache,
-    taskSessions } = value;
+    taskSessions, base } = value;
   if (typeof name !== "string" || !name.trim() || name.length > 100 ||
       /[\p{Cc}\p{Cf}\u2028\u2029]/u.test(name) || !Array.isArray(rows) ||
+      (base !== undefined && (value.version !== 2 || !value.window || typeof base?.lastSync !== "string" ||
+        !Number.isSafeInteger(base.revision))) ||
       rows.some((row) => typeof row?.costPartial !== "boolean")) {
     throw new HttpError(400, "用量快照格式无效。");
   }
@@ -217,7 +220,7 @@ function parseSnapshot(id, body, localId) {
   }
   return { report: { ledger_id: id, name, revision, lastSync, rows: retained,
     hourly, hourlyTools, hourlyModelCosts, earlierHourly, hourlyCache,
-    ...(taskSessions !== undefined ? { taskSessions } : {}) }, layout, connection };
+    ...(taskSessions !== undefined ? { taskSessions } : {}) }, layout, connection, base };
 }
 
 const hasHourlyUsage = (hour) => hour.totalTokens !== 0 || hour.costUSD !== 0 || hour.costPartial;
@@ -248,7 +251,7 @@ function checkConnection(entry, report, connection) {
   }
 }
 
-function saveSnapshot(dataDir, { report, layout, connection }, entry) {
+function saveSnapshot(dataDir, { report, layout, connection, base }, entry) {
   const file = reportFile(dataDir, report.ledger_id);
   const pending = path.join(snapshots(dataDir), report.ledger_id + ".pending");
   const previous = readJSON(file, null);
@@ -257,6 +260,9 @@ function saveSnapshot(dataDir, { report, layout, connection }, entry) {
   if (entry.name) report.name = entry.name;
   const linked = connection?.requestId && connection.requestId === entry.requestId;
   const first = linked && previous?._connection?.requestId !== entry.requestId;
+  if (base && (first || previous?.lastSync !== base.lastSync || previous?.revision !== base.revision)) {
+    throw new HttpError(409, "Send a full snapshot to refresh this dashboard.", "SNAPSHOT_BASE_MISSING");
+  }
   if (first && entry.autoSync === false && !entry.autoSyncStatus?.value) connection.autoSync = false;
   const order = previous ? compareVersion(report, previous) : 1;
   if (first && (order < 0 || (layout.window && !layout.part))) {
@@ -348,6 +354,10 @@ function createReceiverHandler({ dataDir, origin, trustedProxy = false }) {
     const id = pricesId ?? snapshotId;
     if ((!pricesId && !["PUT", "PATCH"].includes(req.method)) || !id) throw new HttpError(404, "找不到该接口。");
     const limit = req.method === "PATCH" ? 1024 : maxSnapshotBytes;
+    const encoding = req.headers["content-encoding"] || "identity";
+    if (encoding !== "identity" && !(encoding === "gzip" && req.method === "PUT")) {
+      throw new HttpError(415, "Unsupported snapshot encoding.");
+    }
     if (req.method !== "GET") checkBodyHeaders(req, limit);
     if (active >= 2) throw rateError("上报繁忙，请稍后重试。", 1);
     const supplied = req.headers["x-aiusage-signature"];
@@ -382,14 +392,23 @@ function createReceiverHandler({ dataDir, origin, trustedProxy = false }) {
       const prefix = signaturePrefix(id, req.method);
       const signed = await readBody(req, limit, prefix);
       if (!crypto.verify(null, signed, key, Buffer.from(supplied, "base64url"))) invalid();
+      // Verify the wire bytes before decompressing. Both forms have the same hard limit.
+      let body = signed.subarray(prefix.length);
+      if (encoding === "gzip") {
+        try { body = gunzipSync(body, { maxOutputLength: limit }); }
+        catch (error) {
+          if (error.code === "ERR_BUFFER_TOO_LARGE") throw new HttpError(413, "Snapshot too large.");
+          throw new HttpError(400, "Invalid compressed snapshot.");
+        }
+      }
       const receipt = withUploadLock(dataDir, () => {
         // Authorization may have changed while the request was in flight.
         const current = uploader(readJSON(uploaders, {})[id]);
         if (current?.key !== key || current.requestId !== entry.requestId) invalid();
-        const body = signed.subarray(prefix.length);
         return req.method === "PATCH" ? saveConnectionStatus(dataDir, id, current, body)
           : saveSnapshot(dataDir, parseSnapshot(id, body, localLedgerId()), current);
       });
+      res.setHeader("X-Aiusage-Snapshot", "compact-v1");
       json(res, 200, receipt);
     } finally {
       active--;
@@ -512,7 +531,10 @@ async function pushSnapshot(base, keyFile, passphrase, options = {}) {
       autoSync: savedLink?.autoSync, agents: statuses, sentAt: savedLink?.sentAt ?? Date.now() } : undefined;
     const saved = readJSON(statePath, {});
     const scope = JSON.stringify([connection?.requestId, connection?.range]);
-    const previous = saved.id === id && (saved.scope === scope || (!saved.scope && !savedLink)) ? saved : {};
+    const signer = crypto.createHash("sha256").update(crypto.createPublicKey(key)
+      .export({ type: "spki", format: "der" })).digest("hex");
+    const previous = saved.id === id && (!saved.signer || saved.signer === signer) &&
+      (saved.scope === scope || (!saved.scope && !savedLink)) ? saved : {};
     const filter = (report) => {
       if (report.rulesPending) {
         throw Object.assign(Error("Rebuild the local ledger before uploading usage."), { code: "DEVICE_RULES_PENDING" });
@@ -527,13 +549,15 @@ async function pushSnapshot(base, keyFile, passphrase, options = {}) {
       }));
       return Buffer.from(JSON.stringify({ version, ledger_id: id, name, lastSync: report.lastSync,
         revision: report.revision, rows, hourly: report.hourly, hourlyTools: report.hourlyTools,
+        ...(version === 2 && window && previous.checkpoint ?
+          { base: { lastSync: previous.lastSync, revision: previous.revision } } : {}),
         hourlyModelCosts: report.hourlyModelCosts, earlierHourly: report.earlierHourly,
         hourlyCache: report.hourlyCache, ...(report.taskSessions ? { taskSessions: report.taskSessions } : {}),
         connection,
         ...(version >= 2 ? { window } : {}), ...(part ? { part } : {}) }));
     }
     const endpoint = new URL(root + id + "/daily-snapshot", target);
-    const send = ({ body }) => {
+    const send = (body, compressed) => {
       const current = readJSON(connectionPath, {})[id];
       if (JSON.stringify([current?.requestId, current?.range ?? connection?.range]) !== scope) {
         throw Error("Device history settings changed. Retry the upload.");
@@ -543,6 +567,7 @@ async function pushSnapshot(base, keyFile, passphrase, options = {}) {
         body,
         headers: {
           "Content-Type": "application/json",
+          ...(compressed ? { "Content-Encoding": "gzip" } : {}),
           "X-Aiusage-Signature": crypto.sign(null, Buffer.concat([signaturePrefix(id), body]), key).toString("base64url"),
           ...(connection ? { "X-Aiusage-Connection": "1" } : {}),
         },
@@ -550,19 +575,38 @@ async function pushSnapshot(base, keyFile, passphrase, options = {}) {
         signal: AbortSignal.timeout(15_000),
       });
     };
-    let payload = snapshotPayload(db, previous, encode, 2, maxSnapshotBytes, filter);
-    let first = await send(payload.parts[0]);
+    let legacyEncoding = previous.plainUntil > Date.now();
+    async function upload({ body }) {
+      if (!legacyEncoding && target.protocol === "https:" && body.length >= 64 * 1024) {
+        const response = await send(gzipSync(body, { level: 3 }), true);
+        if (![400, 415].includes(response.status)) return response;
+        await response.body?.cancel();
+        legacyEncoding = true;
+      }
+      return send(body, false);
+    }
+    const plan = (prior) => snapshotPayload(db, prior, encode, 2, maxSnapshotBytes, filter, { compact: true });
+    let payload = plan(previous);
+    let first = await upload(payload.parts[0]);
+    // A restored or downgraded receiver may no longer have the acknowledged
+    // base. Old receivers also accept a small window without checking its base.
+    if (previous.checkpoint && !payload.full && (first.status === 409 ||
+        (first.ok && first.headers.get("X-Aiusage-Snapshot") !== "compact-v1"))) {
+      await first.body?.cancel();
+      payload = plan({});
+      first = await upload(payload.parts[0]);
+    }
     if (first.status === 400 && payload.version === 2 && !(previous.protocol >= 2) && !connection?.requestId) {
       await first.body?.cancel();
       payload = snapshotPayload(db, previous, encode, 1, maxSnapshotBytes, filter);
-      first = await send(payload.parts[0]);
+      first = await upload(payload.parts[0]);
     }
     let updated = false;
     let remotePriceVersion;
     for (const [index, chunk] of payload.parts.entries()) {
-      const response = index === 0 ? first : await send(chunk);
+      const response = index === 0 ? first : await upload(chunk);
       if (!response.ok) {
-        await response.body?.cancel();
+        if (!response.bodyUsed) await response.body?.cancel();
         throw Error("Snapshot upload rejected (HTTP " + response.status + ").");
       }
       const receipt = await response.json();
@@ -576,7 +620,7 @@ async function pushSnapshot(base, keyFile, passphrase, options = {}) {
     }
     let priceSync;
     let syncedPriceVersion = previous.priceVersion;
-    if (remotePriceVersion && remotePriceVersion !== previous.priceVersion) {
+    if (options.syncPrices !== false && remotePriceVersion && remotePriceVersion !== previous.priceVersion) {
       try {
         const ts = String(Date.now());
         const signature = crypto.sign(null, Buffer.concat([signaturePrefix(id, "GET"), Buffer.from(ts)]), key).toString("base64url");
@@ -599,8 +643,10 @@ async function pushSnapshot(base, keyFile, passphrase, options = {}) {
     if (updated || !previous.revision || payload.version === 3 ||
         (payload.full && compareVersion(payload.report, previous) === 0) ||
         syncedPriceVersion !== previous.priceVersion) {
-      const next = { id, scope, lastSync: payload.report.lastSync, revision: payload.report.revision,
+      const next = { id, scope, signer, lastSync: payload.report.lastSync, revision: payload.report.revision,
         protocol: payload.version, fullAt: payload.full ? Date.now() : previous.fullAt,
+        ...(legacyEncoding ? { plainUntil: previous.plainUntil > Date.now() ? previous.plainUntil : Date.now() + 86_400_000 } : {}),
+        ...(updated && first.headers?.get("X-Aiusage-Snapshot") === "compact-v1" ? { checkpoint: payload.checkpoint } : {}),
         ...(syncedPriceVersion ? { priceVersion: syncedPriceVersion } : {}) };
       withUploadLock(path.dirname(statePath), () => {
         const latest = readJSON(statePath, {});

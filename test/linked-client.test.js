@@ -308,6 +308,19 @@ test("an ambiguous claim preserves its staged key until the same ledger is reaut
   assert.equal(fs.existsSync(original.file), false);
 });
 
+test("an unreadable secondary cannot keep the primary uploading after disconnect", async (t) => {
+  const { client, stateDir, stateFile, behavior } = fixture(t);
+  await client.connect(options);
+  const secondary = path.join(stateDir, "secondary-connection.json");
+  fs.writeFileSync(secondary, "{", { mode: 0o600 });
+  const result = await client.disable();
+  assert.equal(result.linked, false);
+  assert.equal(result.warning, "DEVICE_SCHEDULE_CLEANUP_PENDING");
+  assert.equal(fs.existsSync(stateFile), false);
+  assert.equal(fs.existsSync(behavior.enrollment.file), false);
+  assert.equal(fs.readFileSync(secondary, "utf8"), "{");
+});
+
 test("disconnecting an unconfirmed first enrollment removes its staged credentials", async (t) => {
   const { client, behavior, stateDir } = fixture(t);
   behavior.claimFailure = refused("DEVICE_ENROLLMENT_UNCERTAIN");

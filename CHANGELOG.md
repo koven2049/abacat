@@ -2,6 +2,11 @@
 
 [简体中文](docs/CHANGELOG.zh.md)
 
+## 1.2.1 - 2026-12-24
+
+- Connect a second HTTPS dashboard with `enroll --secondary`. Scheduled uploads collect once, send to the primary first and track changes separately for each dashboard.
+- Cache analysis and usage rankings now show every entry in lists of up to five, even for small shares. Project charts no longer group a single project under Other.
+
 ## 1.2.0 - 2026-12-23
 
 - Compare usage trends and shares by model, agent or device, filter the breakdown and export daily values.

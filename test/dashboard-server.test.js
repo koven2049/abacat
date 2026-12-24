@@ -473,7 +473,7 @@ test("health reports the revision only locally or to an authenticated public ses
   assert.equal((await request(base, "/health", { headers: { ...headers, Host: "other.example.test" } })).status, 403);
 
   const publicHealth = await request(base, "/health", { headers });
-  assert.equal(publicHealth.headers.get("strict-transport-security"), "max-age=86400");
+  assert.equal(publicHealth.headers.get("strict-transport-security"), "max-age=31536000");
   assert.deepEqual(await expectJSON(publicHealth, 200), { ok: true });
   const localHealth = await expectJSON(await request(base, "/health"), 200);
   assert.equal(localHealth.ok, true);

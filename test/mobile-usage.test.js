@@ -378,15 +378,15 @@ test("today keeps repeated clock hours distinct when daylight saving ends", () =
   assert.equal(points.at(-1).label, "23");
 });
 
-test("mobile ranks combine small entries without dropping significant or signed amounts", () => {
+test("mobile ranks fold only overflow, retaining signed or pending amounts", () => {
   const rows = [70, 16, 5, 4, 3, 2].map((totalTokens, id) => ({ id, totalTokens }));
   assert.deepEqual(splitUsageRanks(rows, 100), {
-    leaders: rows.slice(0, 3), tail: rows.slice(3),
+    leaders: rows.slice(0, 4), tail: rows.slice(4),
   });
   const equal = Array.from({ length: 7 }, (_, id) => ({ id, totalTokens: 10 }));
-  assert.deepEqual(splitUsageRanks(equal, 70), { leaders: equal.slice(0, 5), tail: equal.slice(5) });
-  const oneSmallEntry = rows.slice(0, 4);
-  assert.deepEqual(splitUsageRanks(oneSmallEntry, 95), { leaders: oneSmallEntry, tail: [] });
+  assert.deepEqual(splitUsageRanks(equal, 70), { leaders: equal.slice(0, 4), tail: equal.slice(4) });
+  const short = rows.slice(0, 5);
+  assert.deepEqual(splitUsageRanks(short, 98), { leaders: short, tail: [] });
   const correction = [...rows, { totalTokens: -1 }];
   assert.deepEqual(splitUsageRanks(correction, 99), { leaders: correction, tail: [] });
   const waiting = [...rows, { totalTokens: null }];

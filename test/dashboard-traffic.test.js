@@ -58,6 +58,51 @@ test("the default dashboard has no traffic cookie, script, report or log", async
   assert.equal(fs.existsSync(log), false);
 });
 
+test("search discovery is independent of telemetry and limited to the public demo", async t => {
+  const { request, log, password } = await fixture(t, { searchOrigin: origin, trafficOrigin: null });
+  const robots = await request("/robots.txt");
+  const map = await request("/sitemap.xml");
+  assert.equal(robots.status, 200);
+  assert.match(robots.headers["content-type"], /^text\/plain/);
+  assert.ok(robots.html.includes("Sitemap: " + origin + "/sitemap.xml"));
+  assert.equal(map.status, 200);
+  assert.match(map.headers["content-type"], /^application\/xml/);
+  assert.deepEqual([...map.html.matchAll(/<loc>(.*?)<\/loc>/g)].map(match => match[1]),
+    [origin + "/", origin + "/guides/cache-hit-rate"]);
+  assert.equal(map.cookie, undefined);
+  const head = await request("/sitemap.xml", {}, undefined, "HEAD");
+  assert.equal(head.status, 200);
+  assert.equal(head.html, "");
+  assert.equal(Number(head.headers["content-length"]), Buffer.byteLength(map.html));
+  const page = await request("/?utm_source=demo");
+  assert.ok(page.html.includes('rel="canonical" href="' + origin + '/"'));
+  assert.match(page.html, /<title[^>]*>账房猫.*Claude Code.*Codex/);
+  assert.match(page.html, /name="description" content="[^"]*Token/);
+  assert.match(page.html, /在 GitHub 查看安装指南/);
+  assert.match(page.html, /<h1 id="login-title" data-seo-title="1"[^>]*>账房猫 Abacat \| Claude Code/);
+  assert.match(page.html, /"@type":"SoftwareApplication"/);
+  const guide = await request("/guides/cache-hit-rate");
+  assert.equal(guide.status, 200);
+  assert.match(guide.html, /缓存命中率 = 缓存读取 ÷ 全部输入/);
+  assert.ok(guide.html.includes('rel="canonical" href="' + origin + '/guides/cache-hit-rate"'));
+  assert.equal(guide.cookie, undefined);
+  assert.equal(page.cookie, undefined);
+  const admin = await request("/api/v1/login", {}, { password });
+  const signedIn = await request("/", { cookie: admin.cookie });
+  assert.equal(signedIn.headers["x-robots-tag"], "noindex");
+  assert.doesNotMatch(signedIn.html, /rel="canonical"|在 GitHub 查看安装指南/);
+  assert.equal(fs.existsSync(log), false);
+});
+
+test("ordinary installations and private dashboards do not advertise a demo", async t => {
+  for (const options of [{ searchOrigin: null }, { searchOrigin: "https://example.com" },
+    { searchOrigin: origin, allowAnonymous: false }]) {
+    const { request } = await fixture(t, options);
+    assert.notEqual((await request("/sitemap.xml")).status, 200);
+    assert.doesNotMatch((await request("/")).html, /rel="canonical"|在 GitHub 查看安装指南/);
+  }
+});
+
 test("only public document views count, even without JavaScript, and identifiers remain anonymous", async t => {
   const { request, log, password, rows } = await fixture(t);
   const admin = await request("/api/v1/login", {}, { password });

@@ -47,6 +47,22 @@ function names(markup) {
   return [...markup.matchAll(/class="cache-view-name" title="([^"]*)"/g)].map(match => match[1]);
 }
 
+test("short cache lists show every model and agent, regardless of share", async () => {
+  for (const mode of ["desktop", "mobile"]) {
+    for (const reads of [[979, 21], [996, 1, 1, 1, 1]]) {
+      const rows = reads.map((read, i) => report(`Model ${i}`, `agent ${i}`, read));
+      const ui = await fixture({ mode, fetcher: async () => ({ rows }) });
+      await ui.view.load(scope);
+      for (const key of ["model", "agent"]) {
+        ui.click("dimension", { key });
+        assert.deepEqual(names(ui.html()), rows.map(row => key === "model" ? row.model : row.agentName));
+        assert.equal(arcs(ui.html()), rows.length);
+        assert.doesNotMatch(ui.html(), /data-cache-action="expand|Other ·|cache-view-footer/);
+      }
+    }
+  }
+});
+
 test("read leaders and chart membership are stable across sorting and disclose the long tail", async () => {
   const known = [
     report("A", "one", 500, { input: 500 }),
@@ -59,37 +75,37 @@ test("read leaders and chart membership are stable across sorting and disclose t
   ];
   const ui = await fixture({ fetcher: async () => ({ rows: known, partial: false }) });
   await ui.view.load(scope);
-  assert.deepEqual(names(ui.html()), ["A", "B", "C", "D", "E", "Other · 2 items"]);
-  assert.equal(arcs(ui.html()), 6);
+  assert.deepEqual(names(ui.html()), ["A", "B", "C", "D", "Other · 3 items"]);
+  assert.equal(arcs(ui.html()), 5);
   assert.match(ui.html(), /aria-hidden="true">1\.05K<\/strong>\s*<span class="visually-hidden">1,054 Token/);
   assert.match(ui.html(), />\s*Show all 7 items/);
   assert.doesNotMatch(ui.html(), /data-cache-action="sessions"|View all sessions/);
   assert.match(ui.html(), /aria-label="A · 500 Token · 47\.4%"/);
-  assert.match(ui.html(), /aria-label="Other · 2 items · 79 Token · 7\.5%"/);
+  assert.match(ui.html(), /aria-label="Other · 3 items · 164 Token · 15\.6%"/);
 
   ui.click("sort", { key: "hit" });
-  assert.deepEqual(names(ui.html()), ["B", "D", "E", "A", "C", "Other · 2 items"]);
+  assert.deepEqual(names(ui.html()), ["B", "D", "A", "C", "Other · 3 items"]);
   ui.click("sort", { key: "hit" });
-  assert.deepEqual(names(ui.html()), ["C", "A", "B", "D", "E", "Other · 2 items"]);
+  assert.deepEqual(names(ui.html()), ["C", "A", "B", "D", "Other · 3 items"]);
   ui.click("sort", { key: "read" });
   ui.click("expand-other");
   assert.deepEqual(names(ui.html()), ["A", "B", "C", "D", "E", "F", "G"]);
-  assert.equal(arcs(ui.html()), 6);
-  assert.match(ui.html(), /aria-label="Other · 2 items · 79 Token · 7\.5%"/);
+  assert.equal(arcs(ui.html()), 5);
+  assert.match(ui.html(), /aria-label="Other · 3 items · 164 Token · 15\.6%"/);
   assert.match(ui.html(), /data-cache-part="group:F"/);
   assert.match(ui.html(), /data-cache-part="group:G"/);
   assert.match(ui.html(), />\s*Show fewer/);
   assert.doesNotMatch(ui.html(), /data-cache-action="sessions"/);
   ui.click("expand");
-  assert.deepEqual(names(ui.html()), ["A", "B", "C", "D", "E", "Other · 2 items"]);
+  assert.deepEqual(names(ui.html()), ["A", "B", "C", "D", "Other · 3 items"]);
 });
 
-test("the highest read group remains visible when every share is below the threshold", async () => {
+test("a long list fills all five rows even when all shares are below five percent", async () => {
   const groups = Array.from({ length: 21 }, (_, index) => report(`Model ${index + 1}`, "one", 10));
   const ui = await fixture({ fetcher: async () => ({ rows: groups }) });
   await ui.view.load(scope);
-  assert.deepEqual(names(ui.html()), ["Model 1", "Other · 20 items"]);
-  assert.equal(arcs(ui.html()), 2);
+  assert.deepEqual(names(ui.html()), ["Model 1", "Model 2", "Model 3", "Model 4", "Other · 17 items"]);
+  assert.equal(arcs(ui.html()), 5);
   ui.click("expand-other");
   assert.deepEqual(names(ui.html()).slice(0, 3), ["Model 1", "Model 2", "Model 3"]);
   assert.equal(names(ui.html()).length, 21);

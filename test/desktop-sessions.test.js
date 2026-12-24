@@ -87,26 +87,29 @@ test("desktop shell keeps the dashboard views inside the ordered top navigation"
   assert.doesNotMatch(shell, /<iframe\b/);
 });
 
-test("desktop Token ranking keeps five leaders and expands the summed remainder", () => {
+test("desktop Token ranking includes the expandable remainder in its five rows", () => {
   const modelTokens = Object.fromEntries(Array.from({ length: 8 }, (_, index) =>
     [`Model ${index + 1}`, 80 - index * 10]));
   const source = { ...device, tools: [{ ...device.tools[0], modelTokens }] };
   const { markup } = renderUsagePanel({ ...report, sources: [source] });
   const leaders = markup.match(/id="model-rank"[^>]*>([\s\S]*?)<\/ul>/)[1];
   const rest = markup.match(/id="model-rank-rest"[^>]*>([\s\S]*?)<\/ul>/)[1];
-  assert.equal((leaders.match(/data-session-entry="model"/g) ?? []).length, 5);
-  assert.match(leaders, /data-session-id="Model 5"/);
-  assert.doesNotMatch(leaders, /data-session-id="Model 6"/);
-  assert.match(markup, /id="model-rank-summary"><span>Other \(3\)<\/span><span[^>]*>60</);
-  assert.equal((rest.match(/data-session-entry="model"/g) ?? []).length, 3);
+  assert.equal((leaders.match(/data-session-entry="model"/g) ?? []).length, 4);
+  assert.match(leaders, /data-session-id="Model 4"/);
+  assert.doesNotMatch(leaders, /data-session-id="Model 5"/);
+  assert.match(markup, /id="model-rank-summary"><span>Other \(4\)<\/span><span[^>]*>100</);
+  assert.equal((rest.match(/data-session-entry="model"/g) ?? []).length, 4);
   assert.match(rest, /data-session-id="Model 8"/);
 });
 
-test("a handful of minor models occupy one expandable line even below the five-row limit", () => {
+test("a short desktop ranking keeps minor models visible without expansion", () => {
   const modelTokens = { main: 77, small: 2, tiny: 1 };
   const source = { ...device, tools: [{ ...device.tools[0], modelTokens }] };
   const { markup } = renderUsagePanel({ ...report, sources: [source] });
-  assert.match(markup, /id="model-rank-summary"><span>Other \(2\)<\/span><span[^>]*>3</);
+  const leaders = markup.match(/id="model-rank"[^>]*>([\s\S]*?)<\/ul>/)[1];
+  assert.match(leaders, /data-session-id="small"/);
+  assert.match(leaders, /data-session-id="tiny"/);
+  assert.match(markup, /id="model-rank-more"[^>]* hidden/);
 });
 
 test("session date presets use the dashboard day across month and year boundaries", () => {

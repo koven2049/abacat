@@ -284,8 +284,18 @@ test("receiver rejects invalid signed uploads and preserves accepted state on re
     ...snapshot, version: 2, revision: 3, rows: [], hourly, earlierHourly,
     window: { from: "2024-03-10", to: "2024-03-10" },
   };
-  const deltaResponse = await put(JSON.stringify(delta));
+  const { gzipSync } = require("node:zlib");
+  const headers = { "Content-Encoding": "gzip" };
+  const base = { revision: snapshot.revision, lastSync: snapshot.lastSync };
+  const missed = await put(gzipSync(JSON.stringify({ ...delta, base: { ...base, revision: 1 } })), { headers });
+  assert.equal(missed.status, 409);
+  assert.equal((await missed.json()).code, "SNAPSHOT_BASE_MISSING");
+  assert.equal((await put("bad-gzip", { headers })).status, 400);
+  assert.equal((await put(gzipSync(Buffer.alloc(16 * 1024 * 1024 + 1)), { headers })).status, 413);
+  assert.deepEqual(readIncoming(dir)[0].rows, [priorDay, row]);
+  const deltaResponse = await put(gzipSync(JSON.stringify({ ...delta, base })), { headers });
   assert.equal(deltaResponse.status, 200);
+  assert.equal(deltaResponse.headers.get("X-Aiusage-Snapshot"), "compact-v1");
   const deltaReceipt = await deltaResponse.json();
   assert.equal(deltaReceipt.updated, true);
   assert.match(deltaReceipt.priceVersion, /^[0-9a-f]{64}$/);

@@ -17,6 +17,9 @@ sign-in. Manual and automatic refreshes count toward the idle limit.
 `abacat ui changepw` and signing out all sessions in **Manage** revoke sessions
 and widget access.
 
+Usage rankings, cache analysis and the comparison ring show all groups when there are five or fewer,
+regardless of share. Longer lists show the top four and group the rest under **Other**. Select **Other** for details.
+
 ## Usage comparison
 
 Open **Compare** (`#compare`) next to Usage. The date range and single-device selection carry over within the tab. For a three-month view, choose **Last 90 days** and **Weekly**. Weeks count back from the end date. Calendar months and weeks show averages over the selected days in each bucket. **Share** uses the bucket total.
@@ -35,8 +38,8 @@ serving 90% of its own input from cache. Its read share is 40% and its hit rate 
 Hover over or tap a ring segment to see the exact read count and share. You can also
 hover over the corresponding row or focus it with Tab.
 
-The chart lists up to five groups. Apart from the leading group, shares below 5% go into
-**Other**. Use the button at the bottom right to show or hide the remaining groups. Sort by reads or hit rate.
+For more than five groups, the chart names the four with the most reads. Select **Other** or use the
+button at the bottom right to expand the full list. Sort by reads or hit rate.
 Select a model to see its agents or an agent to see its models. Select a row again to
 open matching sessions. When a session switches models, each model gets its own reads.
 
@@ -129,8 +132,8 @@ rounds and row-level records appear only after an administrator signs in.
 
 Administrators can switch between **Task distribution**, **Project board** and **Projects & sessions**.
 Task distribution shows a ring chart by category with session counts or tokens. Project board
-compares project shares by sessions and tokens in two pies, grouping the long tail into
-**Other projects**. Its ranking table sorts by sessions, rounds or tokens; select a slice or project
+compares project shares by sessions and tokens in two pies. Each chart shows up to seven projects.
+For longer lists it shows the top six and groups the rest under **Other projects**. Its ranking table sorts by sessions, rounds or tokens; select a slice or project
 to open Projects & sessions. Projects & sessions lists project names, kinds and session counts on the
 left, and the selected project's session titles, device, agent, time, task category, rounds and tokens
 on the right. **Hide titles** masks session titles. Manual category changes persist and override the
@@ -262,6 +265,12 @@ node bin/abacat.js enroll "https://office-mac.example.ts.net" --today --manual
 node bin/abacat.js connect status
 node bin/abacat.js connect sync
 ```
+
+**Add a second dashboard.** Generate a separate code on that dashboard, run `node bin/abacat.js enroll https://demo.example.org --secondary` and enter the code at the prompt. Add `--today` to limit history. A dashboard reads its own local ledger directly. You can link each address only once.
+
+Scheduled sync collects once and contacts the primary first. Each dashboard has its own signing key, history limit and receipt. If either upload fails, the other still runs. Only the primary supplies prices. Updated dashboards accept compressed uploads and acknowledge changes by date range. The client refreshes the full history periodically and when the dashboard loses its baseline.
+
+`connect status` shows both links. The assistant and other commands manage the primary by default. To sync, pause, resume or disconnect the second link, append `--secondary`, for example `node bin/abacat.js connect pause --secondary`. Use the same client version throughout the account. Disconnecting from an older client removes credentials for both dashboards.
 
 Run `node bin/abacat.js connect --help` for other actions. Keep the installation path stable during updates and disconnect before removing the client. If calculation rules are pending, [rebuild the ledger](ledger.md#inspect-and-recalculate) before retrying. Existing devices using a manually managed passphrase can continue using `ui enroll` and `ui push`.
 

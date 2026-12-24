@@ -99,11 +99,17 @@ export function dailyUsage(scope, { from, to }) {
   }));
 }
 
+export const RANK_ROWS = 5;
+
+export function splitRankRows(rows) {
+  // Only reserve a row for Other when the complete list would overflow.
+  if (rows.length <= RANK_ROWS) return { leaders: rows, tail: [] };
+  return { leaders: rows.slice(0, RANK_ROWS - 1), tail: rows.slice(RANK_ROWS - 1) };
+}
+
 export function splitUsageRanks(rows, total) {
   if (!(total > 0) || rows.some(row => !Number.isFinite(row.totalTokens) || row.totalTokens < 0)) {
     return { leaders: rows, tail: [] };
   }
-  let limit = rows.findIndex((row, index) => index > 0 && (index >= 5 || row.totalTokens / total < .05));
-  if (limit < 0 || (rows.length - limit === 1 && limit < 5)) limit = rows.length;
-  return { leaders: rows.slice(0, limit), tail: rows.slice(limit) };
+  return splitRankRows(rows);
 }

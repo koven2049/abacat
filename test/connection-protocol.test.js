@@ -270,6 +270,63 @@ function seedLedger(start) {
   }
 }
 
+test("enrollment rejects the dashboard's own ledger before any upload", async (t) => {
+  const { issue, send, dataDir } = await dashboard(t);
+  const id = seedLedger(todayRange().start);
+  const signer = generateKeyPairSync("ed25519");
+  const { code } = (await issue({})).body;
+  const settings = { name: "Local", history: "all", autoSync: true, today: todayRange() };
+  assert.equal((await claim(send, code, signer, id, settings)).status, 409);
+  assert.deepEqual(readIncoming(dataDir), []);
+  assert.deepEqual(require("../dashboard/transfer.js").uploaderIds(dataDir), []);
+});
+
+test("only the dashboard missing its checkpoint receives a fresh authorized snapshot", async (t) => {
+  const dir = isolated(t);
+  const today = todayRange();
+  seedLedger(today.start);
+  const file = path.join(dir, "device.aiusage-signing.pem");
+  require("../dashboard/transfer.js").keypair(file, syntheticPassphrase);
+  const secondary = "https://second.example.test";
+  const calls = [];
+  let lost = false, downgraded = false;
+  t.mock.method(globalThis, "fetch", async (url, { body, method }) => {
+    assert.equal(method, "PUT");
+    const report = JSON.parse(body);
+    calls.push({ host: url.origin, report });
+    if (downgraded) return Response.json({ updated: true });
+    if (lost && url.origin === secondary && report.base) {
+      return Response.json({ code: "SNAPSHOT_BASE_MISSING" }, { status: 409 });
+    }
+    return Response.json({ updated: true, ...(url.origin === secondary ? { priceVersion: "a".repeat(64) } : {}) },
+      { headers: { "X-Aiusage-Snapshot": "compact-v1" } });
+  });
+  async function sync() {
+    await pushSnapshot(origin, file, syntheticPassphrase);
+    await pushSnapshot(secondary, file, syntheticPassphrase, { since: today.since, syncPrices: false });
+  }
+  await sync();
+  const db = openLedger(true);
+  put(db, "last_sync", today.start + 45 * 60_000);
+  db.close();
+  lost = true;
+  await sync();
+  assert.deepEqual(calls.map(({ host }) => host), [origin, secondary, origin, secondary, secondary]);
+  assert.deepEqual(calls.map(({ report }) => report.window === null), [true, true, false, false, true]);
+  assert.deepEqual(calls.map(({ report }) => report.rows.length), [3, 1, 0, 0, 1]);
+  assert.equal(calls.at(-1).report.rows[0].totalTokens, 5);
+  downgraded = true;
+  await pushSnapshot(origin, file, syntheticPassphrase);
+  assert.ok(calls.at(-2).report.base);
+  assert.equal(calls.at(-1).report.window, null);
+  downgraded = false;
+  const rotated = path.join(dir, "rotated.aiusage-signing.pem");
+  require("../dashboard/transfer.js").keypair(rotated, syntheticPassphrase);
+  await pushSnapshot(origin, rotated, syntheticPassphrase);
+  assert.equal(calls.at(-1).report.window, null);
+  assert.equal(calls.at(-1).report.rows.length, 3);
+});
+
 test("a client preserves the bound ledger when its local settings write fails and retries without early hours", async (t) => {
   const dir = isolated(t);
   const today = todayRange();

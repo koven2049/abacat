@@ -242,6 +242,14 @@ plan="$(./manage.sh install-daemon --rollback)" && /bin/bash -c "$plan"
 
 </details>
 
+## 演示站搜索入口
+
+仅在允许匿名登录、已设置管理员密码的公开演示站启用。为 `ui serve` 设置
+`AIUSAGE_DASHBOARD_SEARCH_ORIGIN=https://<演示站域名>`，值与 `--origin` 完全一致，不带末尾斜杠。
+重启后，指定 HTTPS 站点的未登录首页提供中英文简介、安装指南和规范网址。
+`/robots.txt` 指向 `/sitemap.xml`，地图仅列出首页。登录后的看板与初始设置页标记为不索引。
+该选项默认关闭，与访问统计独立。移除变量并重启即可关闭，不影响访问控制。
+
 ## 演示站访问统计
 
 默认关闭。仅在开放匿名登录的公网演示站，为运行 `ui serve` 的进程设置

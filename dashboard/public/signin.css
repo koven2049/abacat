@@ -8,6 +8,9 @@
 }
 
 .login-panel h1 { margin-bottom: 1.2rem; }
+.demo-intro { margin-bottom: 1rem; color: var(--muted); line-height: 1.6; }
+.demo-intro a { display: inline-block; margin-top: .3rem; color: var(--accent); text-underline-offset: .18em; }
+.demo-intro:lang(zh) .demo-en, .demo-intro:lang(en) .demo-zh { display: none; }
 .login-panel form { display: grid; gap: .5rem; }
 .login-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .35rem; }
 .login-actions button { flex: 1 1 8rem; }

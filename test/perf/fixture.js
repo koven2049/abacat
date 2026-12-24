@@ -85,7 +85,8 @@ function demoPeer(now, share, device) {
       row.sessionMetrics.push({ key, dayStart, dayEnd: dayStart + 86_400_000,
         durationMs: 147000, phases: { wait: 25000, tool: 78000, other: 44000 },
         startMs: fact.time, endMs: fact.time + 147000,
-        context: { used: Math.round((fact.input + fact.read) * .3), limit: 258400, at: fact.time } });
+        // A full day's volume can land in the first UTC hour. Context is per turn.
+        context: { used: Math.min(220000, Math.round((fact.input + fact.read) * .3)), limit: 258400, at: fact.time } });
     }
   }
   return splitHourlyCache(report);

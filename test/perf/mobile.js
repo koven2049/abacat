@@ -591,7 +591,7 @@ async function checkAgentModelData(browser, endpoint, checkLayout) {
     assert.equal(await longRow.locator(".model-estimate").textContent(), "$42.25*");
     await assertStacked(longRow.locator(".model-token"), longRow.locator(".model-estimate"));
     assert.deepEqual(await page.locator(".model-column .model-estimate").allTextContents(),
-      ["$42.25*", "$1.75*"]);
+      ["$42.25*", "$1.75", "$0.00", "—", "—"]);
     await page.locator('.detail-row[data-action="tail"]').click();
     assert.deepEqual(await page.locator(".model-column .model-estimate").allTextContents(),
       ["$42.25*", "$1.75", "$0.00", "—", "—", "—", "—"]);
@@ -618,7 +618,7 @@ async function checkAgentModelData(browser, endpoint, checkLayout) {
     assert.equal(await knownCostsNote.count(), 1);
     assert.ok(await scroll.evaluate(el => el.scrollWidth <= el.clientWidth));
     await checkLayout(page, "Long Agent model name and token count");
-    await page.locator('.detail-row[data-action="tail"]').click();
+    assert.equal(await page.locator('.detail-row[data-action="tail"]').count(), 0);
     await select("custom-opencode");
     assert.equal(await agentModels.locator(".model-notice").textContent(), "部分 Token 缺少模型明细。");
     assert.equal(await agentModels.locator("table, .empty-message").count(), 0);

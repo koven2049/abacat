@@ -89,7 +89,9 @@ function fixture(t) {
 }
 
 function seedSessions(t, f) {
-  const now = Date.now();
+  // The preceding hour must still be inside the fixture's UTC day.
+  const now = new Date().setUTCHours(12, 0, 0, 0);
+  put(f.db, "last_sync", now);
   const at = now - 3600_000;
   const alphaLocal = path.join(f.root, "alpha-local");
   const alphaRemote = path.join(f.root, "alpha-remote");

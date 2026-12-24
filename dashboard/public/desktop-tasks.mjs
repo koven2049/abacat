@@ -303,9 +303,9 @@ export function createDesktopTasks(deps) {
   function panelParts(metricKey) {
     const real = data.projects.filter((project) => project.id !== "__unassigned__" && project.id !== "__missing__" && (project[metricKey] ?? 0) > 0)
       .sort((a, b) => b[metricKey] - a[metricKey] || a.id.localeCompare(b.id));
-    const leaders = real.slice(0, 6).map((project, index) => ({ ...project, color: projectColor(index) }));
-    const tail = real.slice(6);
-    const parts = [...leaders];
+    const limit = real.length > palette.length ? palette.length - 1 : palette.length;
+    const parts = real.slice(0, limit).map((project, index) => ({ ...project, color: projectColor(index) }));
+    const tail = real.slice(limit);
     if (tail.length) parts.push({ id: "__tail__", name: t("其余项目", "Other projects"), color: "#baccc5",
       [metricKey]: tail.reduce((sum, project) => sum + project[metricKey], 0) });
     const missing = data.projects.find((project) => project.id === "__missing__");
