@@ -2,6 +2,46 @@ import { rangeDays, shiftDate } from "./usage-days.mjs";
 
 export { rangeDays, shiftDate };
 
+export function hourLabels(starts, timeZone, { distinguishRepeated = false } = {}) {
+  const clock = { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
+  const time = new Intl.DateTimeFormat("en-GB", clock);
+  const timestamps = starts.map(Date.parse);
+  const labels = timestamps.map(time.format);
+  if (!distinguishRepeated) return labels;
+  const repeated = new Set(labels.filter((label, i) => labels.indexOf(label) !== i));
+  if (!repeated.size) return labels;
+  const offset = new Intl.DateTimeFormat("en-GB", { ...clock, timeZoneName: "shortOffset" });
+  return labels.map((label, i) => repeated.has(label) ? offset.format(timestamps[i]) : label);
+}
+
+export function trendTickIndices(count, { hours, limit = 7 } = {}) {
+  const last = count - 1;
+  const ticks = hours?.flatMap((hour, i) => !i || i === last || /^(04|08|12|16|20):/.test(hour) ? [i] : []);
+  const available = ticks?.length ?? count;
+  const labels = Math.min(available, limit);
+  return Array.from({ length: labels }, (_, i) => {
+    const index = labels === 1 ? 0 : Math.round(i * (available - 1) / (labels - 1));
+    return ticks ? ticks[index] : index;
+  });
+}
+
+export function usageFormatters(language) {
+  const number = new Intl.NumberFormat(language, { notation: "compact", maximumFractionDigits: 1 });
+  const compact = (value) => value == null ? "—" : number.format(value);
+  const currency = [2, 4, 6].map((digits) => new Intl.NumberFormat(language, {
+    style: "currency", currency: "USD", currencyDisplay: "narrowSymbol",
+    minimumFractionDigits: digits, maximumFractionDigits: digits,
+  }));
+  function cost(value, { axis = false } = {}) {
+    if (value == null) return "—";
+    const magnitude = Math.abs(value);
+    if (axis) return `${value < 0 ? "−" : ""}$${magnitude >= 1000 ? compact(magnitude) : Number(magnitude.toPrecision(3))}`;
+    if (magnitude > 0 && magnitude < 0.000001) return value > 0 ? "<$0.000001" : ">−$0.000001";
+    return currency[magnitude >= 0.01 || value === 0 ? 0 : magnitude >= 0.0001 ? 1 : 2].format(value);
+  }
+  return { compact, cost };
+}
+
 export function deviceChoices(devices, language) {
   const order = new Intl.Collator(language, { numeric: true, sensitivity: "base" });
   return [...devices].sort((a, b) => order.compare(a.name, b.name));
@@ -49,7 +89,7 @@ export function sumHours(rows) {
   return sumUsage(rows.map(row => idleHour(row) ? { ...row, state: "no_usage" } : row));
 }
 
-function withCumulative(rows) {
+export function withCumulative(rows) {
   const activity = rows.filter(row => row.active);
   const priced = activity.some(row => row.costUSD != null);
   let accumulated = null;

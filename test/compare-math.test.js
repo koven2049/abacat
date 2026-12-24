@@ -59,8 +59,62 @@ test("short selections isolate the preceding period and long selections use both
   assert.equal(short.list[1].rate, null);
   assert.equal(report(14, [source]).list[0].rate, .5);
   const day = report(1, [device("d", [[-1, tool("a", { A: 20 })], [0, tool("a", { A: 50 })]])]);
-  assert.deepEqual(day.list[0].curve, [20, 50]);
+  assert.deepEqual(day.list[0].curve, [50]);
   assert.equal(day.list[0].total, 50);
+  assert.equal(day.list[0].rate, null);
+  assert.equal(day.note, "");
+});
+
+test("single-day trends use only measured calendar hours, preserving daily totals and filters", () => {
+  const hourStarts = Array.from({ length: 24 }, (_, i) => new Date(Date.UTC(2026, 0, 26, 16 + i)).toISOString());
+  const row = (n) => tool("a", { A: n, B: n * 2 }, {
+    costUSD: n * 3, requests: n, modelCosts: { A: { costUSD: n }, B: { costUSD: n * 2 } },
+  });
+  const source = device("one", [[-1, tool("old", { old: 9 })], [0, row(10)]]);
+  source.hourly = [
+    { totalTokens: 12, costUSD: 12 },
+    { totalTokens: 6, costUSD: 6, tools: [row(2)] },
+    { totalTokens: 0, costUSD: 0, tools: [] },
+    { totalTokens: 12, costUSD: 12, tools: [row(4)] },
+    ...Array(20).fill(null),
+  ];
+  const response = { from, to: from, today: from, sources: [source], hourStarts, elapsedHours: 4, timezone: "Asia/Singapore" };
+  const labels = choices(response, "en");
+  const filters = { agent: [], model: [], device: [] };
+  const run = (opts = {}) => comparison(response, {
+    mode: "model", by: "model", metric: "tokens", bucket: "day", view: "amount", filters, ...opts,
+  }, labels, "en");
+  const day = run();
+  assert.equal(labels.model.has("old"), false);
+  assert.equal(day.bins.length, 24);
+  assert.equal(day.bins[0].tick, "00:00");
+  assert.equal(day.bins[23].tick, "23:00");
+  assert.equal(day.total, 30);
+  assert.equal(day.list.length, 2);
+  assert.deepEqual(day.list[0].daily, [20]);
+  assert.deepEqual(day.list[0].series.slice(0, 5), [null, 4, 0, 8, null]);
+  assert.equal(day.flags.missingHours, true);
+  assert.deepEqual(run({ mode: "device" }).list[0].series.slice(0, 5), [12, 6, 0, 12, null]);
+  assert.deepEqual(run({ mode: "agent", filters: { ...filters, model: ["A"] } }).list[0].series.slice(0, 5),
+    [null, 2, 0, 4, null]);
+  assert.deepEqual(run({ metric: "cost" }).list[0].series.slice(0, 5), [null, 4, 4, 12, null]);
+  assert.deepEqual(run({ view: "share" }).list[0].series.slice(0, 5), [null, 2 / 3, null, 2 / 3, null]);
+  assert.deepEqual(run({ mode: "agent", metric: "calls" }).list[0].series, [10]);
+  const missing = device("two", [[0, tool("b", { C: 7 })]]);
+  response.sources.push(missing);
+  const devices = run({ mode: "device" });
+  assert.ok(devices.list[1].series.every(v => v === null));
+  assert.ok(run().list.find(r => r.name === "C").series.every(v => v === null));
+});
+
+test("cost curves accumulate from the selected start, while shares use each bucket", () => {
+  const cost = (a, b) => tool("a", { A: 1, B: 1 }, { modelCosts: { A: { costUSD: a }, B: { costUSD: b } } });
+  const source = device("one", [[-1, cost(30, 20)], [0, cost(2, 1)], [2, cost(1, 3)]]);
+  const result = report(3, [source], { metric: "cost" });
+  assert.deepEqual(result.list[0].series, [1, 1, 4]);
+  assert.deepEqual(result.list[0].daily, [1, 0, 3]);
+  assert.deepEqual(report(3, [source], { metric: "cost", view: "share" }).list[0].series, [1 / 3, null, .75]);
+  assert.deepEqual(report(8, [source], { metric: "cost", bucket: "week" }).list[0].series, [1, 4]);
 });
 
 test("week and month buckets use included days and changes use weighted shares", () => {

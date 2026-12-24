@@ -2,7 +2,10 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { dailyUsage, deviceChoices, hourlyUsage, rangeDays, splitUsageRanks, sumUsage } = require("./public/usage-math.mjs");
+const {
+  dailyUsage, deviceChoices, hourLabels, hourlyUsage, rangeDays, splitUsageRanks, sumUsage,
+  trendTickIndices, usageFormatters,
+} = require("./public/usage-math.mjs");
 const { platformNames, renderCacheSummary } = require("./public/session-format.mjs");
 
 const template = fs.readFileSync(path.join(__dirname, "public", "usage.html"), "utf8");
@@ -16,15 +19,8 @@ const fmtDate = (date, full = false) => (full ? date : date.slice(5)).replaceAll
 const periodLabel = (row, full = false) => row.hour ?? fmtDate(row.date, full);
 
 function hourlyRows(scope, starts, date, timeZone) {
-  const clock = { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
-  const time = new Intl.DateTimeFormat("en-GB", clock);
-  const labels = starts.map(start => time.format(Date.parse(start)));
-  const offset = new Intl.DateTimeFormat("en-GB", { ...clock, timeZoneName: "shortOffset" });
-  return hourlyUsage(scope, starts).map((row, i) => {
-    const label = labels[i];
-    const repeated = labels[i - 1] === label || labels[i + 1] === label;
-    return { ...row, date, hour: repeated ? offset.format(Date.parse(row.start)) : label };
-  });
+  const labels = hourLabels(starts, timeZone, { distinguishRepeated: true });
+  return hourlyUsage(scope, starts).map((row, i) => ({ ...row, date, hour: labels[i] }));
 }
 
 function localizeTemplate(language) {
@@ -59,19 +55,9 @@ function renderTemplate(markup, changes) {
 function formatting(language, timezone) {
   const t = (zh, en) => language === "zh-CN" ? zh : en;
   const exact = new Intl.NumberFormat(language, { maximumFractionDigits: 6 });
-  const compact = new Intl.NumberFormat(language, { notation: "compact", maximumFractionDigits: 1 });
+  const { compact, cost } = usageFormatters(language);
   const million = new Intl.NumberFormat(language, { maximumFractionDigits: 1 });
   const dates = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short", timeZone: timezone });
-  const currency = [2, 4, 6].map((digits) => new Intl.NumberFormat(language, {
-    style: "currency", currency: "USD", currencyDisplay: "narrowSymbol",
-    minimumFractionDigits: digits, maximumFractionDigits: digits,
-  }));
-  function cost(value) {
-    if (value == null) return dash;
-    const magnitude = Math.abs(value);
-    if (magnitude > 0 && magnitude < 0.000001) return value > 0 ? "<$0.000001" : ">−$0.000001";
-    return currency[magnitude >= 0.01 || value === 0 ? 0 : magnitude >= 0.0001 ? 1 : 2].format(value);
-  }
   function time(value) {
     const date = new Date(value);
     if (!value || !Number.isFinite(date.getTime())) return "";
@@ -82,8 +68,7 @@ function formatting(language, timezone) {
   const withCost = (value, partial) => escapeHTML(cost(value)) + (value != null && partial
     ? `<span class="partial" title="${partialHint}">${known}</span>` : "");
   return {
-    t, cost, time, withCost, partialHint,
-    compact: (value) => value == null ? dash : compact.format(value),
+    t, cost, compact, time, withCost, partialHint,
     exact: (value) => value == null ? dash : exact.format(value),
     millions: (value) => `${million.format(value / 1_000_000)} M`,
     costLabel: (value) => value == null ? t("费用未知", "Unknown cost") : null,
@@ -118,8 +103,7 @@ function usageGraph(rows, field, format, selected) {
   const ticks = [];
   const grid = Array.from({ length: high - low + 1 }, (_, i) => {
     const value = (high - i) * step;
-    const label = tokens ? format.compact(value)
-      : `${value < 0 ? "−" : ""}$${Math.abs(value) >= 1000 ? format.compact(Math.abs(value)) : Number(Math.abs(value).toPrecision(3))}`;
+    const label = tokens ? format.compact(value) : format.cost(value, { axis: true });
     ticks.push(`<span>${escapeHTML(label)}</span>`);
     return `<path class="chart-grid" d="M0 ${y(value)}H${chartWidth}"/>`;
   }).join("");
@@ -153,10 +137,7 @@ function usageGraph(rows, field, format, selected) {
       : `<path class="chart-cost-area" d="${line}L${lastX} ${zero}H${firstX}Z"/><path class="chart-cost-line" d="${line}"/>`;
   }).join("");
   const last = rows.length - 1;
-  const count = Math.min(rows.length, 7);
-  const ticksX = rows[0].hour
-    ? rows.map((_, i) => i).filter(i => !i || i === last || /^(04|08|12|16|20):/.test(rows[i].hour))
-    : Array.from({ length: count }, (_, i) => count === 1 ? 0 : Math.round(i * last / (count - 1)));
+  const ticksX = trendTickIndices(rows.length, { hours: rows[0].hour ? rows.map(row => row.hour) : undefined });
   const dates = ticksX.map((index, i) => {
     const edge = rows.length > 10 && (index === 0 || index === last);
     const anchor = edge ? (index ? "end" : "start") : "middle";

@@ -313,6 +313,39 @@ async function checkUsageComparison(browser, endpoint, output) {
     await compare.locator('[data-do="mode"][data-val="model"]').click();
     await compare.locator("#compare-by").selectOption("family");
     assert.equal(await compare.locator("tbody tr").count(), 3);
+    await compare.locator('[data-do="view"][data-val="amount"]').click();
+    await compare.locator("#compare-metric").selectOption("tokens");
+    const selectPeriod = async (preset) => {
+      await direct.locator(`[data-compare-preset="${preset}"]`).click();
+      await compare.locator(`[data-compare-preset="${preset}"][aria-pressed="true"]`).waitFor();
+      await plot.locator("svg").first().waitFor();
+    };
+    for (const preset of ["today", "yesterday"]) {
+      await selectPeriod(preset);
+      assert.equal(await compare.locator("thead th").count(), 4, "Single dates must omit full-day growth");
+      for (const width of [1280, 2560, 390]) {
+        await direct.setViewportSize({ width, height: width === 2560 ? 1440 : 900 });
+        await direct.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        await checkLayout(direct, "Hourly comparison at " + width);
+        const ticks = await plot.locator("text").evaluateAll(nodes =>
+          nodes.filter(n => /^\d\d:\d\d$/.test(n.textContent))
+            .map(n => ({ label: n.textContent, ...n.getBoundingClientRect().toJSON() })));
+        assert.deepEqual([ticks[0].label, ticks.at(-1).label], ["00:00", "23:00"]);
+        assert.ok(ticks.every((tick, i) => !i || tick.left > ticks[i - 1].right), "Comparison labels at " + width);
+        if (width >= 1280) assert.deepEqual(ticks.map(t => t.label), ["00:00", "04:00", "08:00", "12:00", "16:00", "20:00", "23:00"]);
+        await capture(direct, output, `compare-${preset}-${width}`);
+      }
+    }
+    await direct.setViewportSize({ width: 1280, height: 900 });
+    await compare.locator("#compare-metric").selectOption("cost");
+    assert.equal(await plot.locator("text").first().textContent(), "Cum. USD");
+    await selectPeriod("30d");
+    assert.equal(await compare.locator("#compare-window").inputValue(), "full");
+    await compare.locator("#compare-window").selectOption("last7");
+    await compare.locator("#compare-bucket").selectOption("week");
+    await selectPeriod("90d");
+    assert.equal(await compare.locator("#compare-window").inputValue(), "full");
+    assert.equal(await compare.locator("#compare-bucket").inputValue(), "day");
     await direct.close();
 
     const page = await context.newPage();

@@ -2,6 +2,10 @@
 
 [简体中文](docs/CHANGELOG.zh.md)
 
+## 1.2.2 - 2026-12-24
+
+- Align Usage and Compare timelines. Today and yesterday show hourly data without comparing a partial day to a full day. Cost accumulates from the selected start and the distribution defaults to the full range.
+
 ## 1.2.1 - 2026-12-24
 
 - Connect a second HTTPS dashboard with `enroll --secondary`. Scheduled uploads collect once, send to the primary first and track changes separately for each dashboard.

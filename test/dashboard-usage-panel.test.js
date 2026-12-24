@@ -2,6 +2,7 @@
 
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
+const { drawTrend } = require("../dashboard/public/compare-charts.mjs");
 const { renderUsagePanel } = require("../dashboard/usage-panel.js");
 
 const from = "2026-12-08";
@@ -34,6 +35,67 @@ function rankedModels(markup) {
   return Array.from(modelPanel(markup).matchAll(/<span>([^<]*)<\/span><span class="rank-value"[^>]* aria-label="([^"]*)"/g),
     ([, model, total]) => [model, total]);
 }
+
+test("compare chart selects the latest measured hour, preserves gaps and thins narrow ticks", () => {
+  class Element extends EventTarget {
+    constructor(tag) {
+      super();
+      this.tag = tag;
+      this.children = [];
+      this.attrs = new Map();
+    }
+    setAttribute(key, value) { this.attrs.set(key, String(value)); }
+    getAttribute(key) { return this.attrs.get(key) ?? null; }
+    removeAttribute(key) { this.attrs.delete(key); }
+    append(...children) { this.children.push(...children); }
+    replaceChildren(...children) { this.children = children; }
+  }
+  const plot = new Element("div");
+  plot.ownerDocument = {
+    createElement: (tag) => new Element(tag),
+    createElementNS: (_, tag) => new Element(tag),
+    defaultView: { getComputedStyle: () => ({ fontSize: "16px" }) },
+    documentElement: {},
+  };
+  plot.clientWidth = 800;
+  plot.clientHeight = 200;
+  const bins = Array.from({ length: 24 }, (_, i) => ({
+    start: i, end: i, hour: true, tick: String(i).padStart(2, "0") + ":00", label: "Hour " + i,
+  }));
+  const color = "#abc";
+  const draw = (series) => drawTrend(plot, {
+    bins, lines: [{ id: "a", name: "A", color, series }], unit: "tokens", format: String, exact: String,
+    t: (_, en) => en,
+  });
+  const key = (key) => plot.dispatchEvent(Object.assign(new Event("keydown"), { key }));
+  const hourTicks = () => plot.children[0].children[0].children.filter(
+    (node) => node.tag === "text" && /^\d\d:\d\d$/.test(node.textContent)
+  ).map((node) => node.textContent);
+
+  const cleanup = draw([10, null, 20, 21, ...Array(20).fill(null)]);
+  const [svg, status] = plot.children;
+  const line = svg.children[0].children.find((node) => node.tag === "path" && node.getAttribute("stroke") === color);
+  assert.equal(line.getAttribute("d").match(/M/g).length, 2);
+  assert.deepEqual(hourTicks(), ["00:00", "04:00", "08:00", "12:00", "16:00", "20:00", "23:00"]);
+  plot.dispatchEvent(new Event("focus"));
+  assert.match(status.textContent, /^Hour 3.*A 21$/);
+  key("ArrowRight");
+  assert.match(status.textContent, /^Hour 3.*A 21$/);
+  key("ArrowLeft");
+  key("ArrowLeft");
+  assert.match(status.textContent, /^Hour 1.*A —$/);
+  key("End");
+  assert.match(status.textContent, /^Hour 3.*A 21$/);
+  cleanup();
+
+  plot.clientWidth = 260;
+  const cleanupNarrow = draw([5, ...Array(23).fill(null)]);
+  assert.deepEqual(hourTicks(), ["00:00", "12:00", "23:00"]);
+  plot.dispatchEvent(new Event("focus"));
+  key("ArrowRight");
+  assert.match(plot.children[1].textContent, /^Hour 0.*A 5$/);
+  cleanupNarrow();
+});
 
 test("today shares a full local time axis, selects the last report and keeps future hours blank", () => {
   const hourStarts = Array.from({ length: 24 }, (_, i) => new Date(Date.UTC(2026, 11, 9, 16 + i)).toISOString());

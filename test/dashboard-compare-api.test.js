@@ -7,6 +7,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { test } = require("node:test");
+const { readUsage } = require("../dashboard/data.js");
 const { setPassword } = require("../dashboard/auth.js");
 const { createServer } = require("../dashboard/server.js");
 const { openLedger, put, revision } = require("../lib/ledger-store.js");
@@ -45,10 +46,24 @@ function writeFixtures(dataDir) {
   } finally {
     db.close();
   }
+  const hours = Array.from({ length: 49 }, (_, index) => ({
+    start: new Date(Date.parse(lastSync) + (index - 48) * 3_600_000).toISOString(),
+    totalTokens: 0, costUSD: 0, costPartial: false,
+  }));
+  hours.find(hour => hour.start === "2026-12-20T04:00:00.000Z").totalTokens = 17;
+  Object.assign(hours.at(-1), { totalTokens: 9, costUSD: 0.25, costPartial: true });
+  const hourlyTools = Array.from({ length: 24 }, () => []);
+  const hourlyModelCosts = Array.from({ length: 24 }, () => ({}));
+  const privateModel = "file:/private/fixture-secret.gguf";
+  hourlyTools.at(-1).push({ source: "codex", totalTokens: 9, costUSD: 0.25, costPartial: true,
+    modelTokens: { "gpt-5": 9, [privateModel]: 0 } });
+  hourlyModelCosts.at(-1).codex = { ...modelCosts, [privateModel]: { costUSD: 0, costPartial: false } };
   fs.mkdirSync(path.join(dataDir, "snapshots"), { recursive: true });
   fs.writeFileSync(path.join(dataDir, "snapshots", remote + ".json"), JSON.stringify({
     ledger_id: remote, name: "Remote machine", lastSync: remoteSync,
-    rows: [{ date: "2026-12-14", source: "qoder", totalTokens: 6, requests: 1,
+    hourly: hours.slice(25), earlierHourly: hours.slice(0, 25), hourlyTools, hourlyModelCosts,
+    _connection: { range: { start: Date.parse("2026-12-20T03:00:00Z") } },
+    rows: [{ date: "2026-12-20", source: "qoder", totalTokens: 6, requests: 1,
       costUSD: null, costPartial: true, credits: 32, modelTokens: { "gpt-5": 6 } }],
   }));
   fs.writeFileSync(path.join(dataDir, "snapshots", hidden + ".json"), JSON.stringify({
@@ -56,7 +71,7 @@ function writeFixtures(dataDir) {
     rows: [{ date, source: "claude", totalTokens: 88 }],
   }));
   fs.writeFileSync(path.join(dataDir, "devices.json"), JSON.stringify({
-    [local]: { name: "Local machine" }, [hidden]: { hidden: true },
+    local: { name: "Local machine" }, "peer:dev@ssh": { name: "SSH alias" }, [hidden]: { hidden: true },
   }), { mode: 0o600 });
   return { local, ssh, remote };
 }
@@ -66,6 +81,8 @@ test("comparison reads adjacent days and projects visible local and remote usage
   const dataDir = path.join(dir, "dashboard");
   const previousLedger = process.env.AIUSAGE_LEDGER_DB;
   const previousUmask = process.umask();
+  const previousTimezone = process.env.TZ;
+  process.env.TZ = "UTC";
   process.env.AIUSAGE_LEDGER_DB = path.join(dir, "ledger.sqlite3");
   t.mock.method(os, "homedir", () => dir);
   t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 21, 12) });
@@ -78,6 +95,8 @@ test("comparison reads adjacent days and projects visible local and remote usage
     } finally {
       if (previousLedger === undefined) delete process.env.AIUSAGE_LEDGER_DB;
       else process.env.AIUSAGE_LEDGER_DB = previousLedger;
+      if (previousTimezone === undefined) delete process.env.TZ;
+      else process.env.TZ = previousTimezone;
       process.umask(previousUmask);
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -135,10 +154,10 @@ test("comparison reads adjacent days and projects visible local and remote usage
         { date, tools: [{ id: "codex", name: "Codex", totalTokens: 9, requests: 2,
           costUSD: 0.25, costPartial: true, modelTokens: { "gpt-5": 9 }, modelCosts }] },
       ] },
-      { id: ssh, name: "SSH machine", lastSync, daily: [{ date,
+      { id: ssh, name: "SSH alias", lastSync, daily: [{ date,
         tools: [{ id: "claude", name: "Claude Code", totalTokens: 12, requests: 2,
           costUSD: 2, costPartial: false, modelTokens: {} }] }] },
-      { id: remote, name: "Remote machine", lastSync: remoteSync, daily: [{ date: "2026-12-14",
+      { id: remote, name: "Remote machine", lastSync: remoteSync, daily: [{ date: "2026-12-20",
         tools: [{ id: "qoder", name: "Qoder", totalTokens: 6, requests: 1,
           costUSD: null, costPartial: true, modelTokens: { "gpt-5": 6 } }] }] },
     ],
@@ -155,6 +174,37 @@ test("comparison reads adjacent days and projects visible local and remote usage
     const selected = await read(comparison + "&" + selection, admin);
     assert.deepEqual(selected.sources[0].daily.map(({ date }) => date), dates);
   }
+  const emptyHour = { totalTokens: 0, costUSD: 0, costPartial: false, tools: [] };
+  const today = await read(comparison + "&preset=today", admin);
+  assert.deepEqual(await read(comparison + "&from=" + date + "&to=" + date, guest), today);
+  assert.deepEqual(today.hourStarts, readUsage({ panel: true, preset: "today" }).hourStarts);
+  assert.equal(today.hourStarts.length, 24);
+  assert.equal(today.elapsedHours, 13);
+  assert.deepEqual(today.sources.map(({ id, name }) => [id, name]),
+    [[local, "Local machine"], [ssh, "SSH alias"], [remote, "Remote machine"]]);
+  const [localToday, sshToday, remoteToday] = today.sources.map(source => source.hourly);
+  assert.deepEqual(localToday[7], emptyHour);
+  assert.deepEqual(localToday[8], { totalTokens: 9, costUSD: 0.25, costPartial: true,
+    tools: [{ id: "codex", name: "Codex", totalTokens: 9, requests: 2, costUSD: 0.25, costPartial: true,
+      modelTokens: { "gpt-5": 9 }, modelCosts }] });
+  assert.deepEqual(localToday.slice(9), Array(15).fill(null));
+  assert.deepEqual(sshToday, Array(24).fill(null));
+  assert.deepEqual(remoteToday[7], emptyHour);
+  const { requests, ...remoteTool } = localToday[8].tools[0];
+  assert.deepEqual(remoteToday[8], { ...localToday[8], tools: [remoteTool] });
+  assert.deepEqual(remoteToday.slice(9), Array(15).fill(null));
+
+  const yesterday = await read(comparison + "&preset=yesterday", admin);
+  assert.deepEqual(yesterday.hourStarts, readUsage({ panel: true, preset: "yesterday" }).hourStarts);
+  assert.equal(yesterday.elapsedHours, 24);
+  const remoteYesterday = yesterday.sources.find(source => source.id === remote).hourly;
+  assert.deepEqual(remoteYesterday.slice(0, 3), Array(3).fill(null));
+  assert.deepEqual(remoteYesterday[4], { totalTokens: 17, costUSD: 0, costPartial: false });
+  assert.deepEqual(remoteYesterday.at(-1), emptyHour);
+
+  const historical = await read(comparison + "&from=2026-12-08&to=2026-12-08", admin);
+  assert.equal(historical.hourStarts, undefined);
+  assert.equal(historical.sources[0].hourly, undefined);
   for (const query of ["date=" + date, "preset=invalid", "preset=7d&preset=30d", "from=" + date,
     "preset=7d&from=" + date + "&to=" + date, "from=2026-12-22&to=2026-12-22", "from=2026-09-01&to=" + date]) {
     assert.equal((await fetch(comparison + "&" + query, { headers: admin })).status, 400, query);
@@ -166,4 +216,14 @@ test("comparison reads adjacent days and projects visible local and remote usage
   assert.equal((await fetch(comparison, { headers: bearer })).status, 401);
   const external = origin + "/api/v1/ext/usage?preset=7d";
   assert.deepEqual(await read(external + "&format=compare", bearer), await read(external, bearer));
+
+  process.env.TZ = "America/New_York";
+  t.mock.timers.setTime(Date.parse("2026-11-01T12:00:00-05:00"));
+  const fallback = await read(comparison + "&preset=today", admin);
+  assert.equal(fallback.hourStarts.length, 25);
+  assert.equal(fallback.elapsedHours, 14);
+  assert.deepEqual(fallback.hourStarts, readUsage({ panel: true, preset: "today" }).hourStarts);
+  assert.deepEqual(fallback.hourStarts.slice(0, 3), [
+    "2026-11-01T04:00:00.000Z", "2026-11-01T05:00:00.000Z", "2026-11-01T06:00:00.000Z",
+  ]);
 });

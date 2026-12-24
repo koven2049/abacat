@@ -89,7 +89,7 @@ function addFactCache(groups, fact, model, cache) {
 }
 
 function readLocalReport(db, local, file, stamp, from, to, {
-  hourly, calendarHours, sessions, cacheOnly, cacheWindow, cacheCountsOnly = false,
+  hourly, calendarHours, hourlyDay, sessions, cacheOnly, cacheWindow, cacheCountsOnly = false,
 }) {
   const revision = latest(db)?.id;
   const generation = JSON.stringify([stamp, local.id, revision, local.lastSync]);
@@ -108,7 +108,7 @@ function readLocalReport(db, local, file, stamp, from, to, {
     rememberLocal(key, entry);
     return { cacheRows };
   }
-  const variant = sessions ? "sessions" : JSON.stringify([!!hourly, !!calendarHours]);
+  const variant = sessions ? "sessions" : JSON.stringify([!!hourly, !!calendarHours, hourlyDay]);
   let result = cacheOnly ? undefined : entry.reports.get(variant);
   // The session query already aggregated every day before applying UI filters.
   // Reuse it for the same range without retaining a second copy of the sessions.
@@ -118,7 +118,7 @@ function readLocalReport(db, local, file, stamp, from, to, {
   if (!result) {
     const daily = entry.cacheRows ? null : new Map();
     const rolling = cacheWindow && !cacheRows ? new Map() : null;
-    const opts = { dateRange: { from, to }, hourly, calendarHours, cache: true,
+    const opts = { dateRange: { from, to }, hourly, calendarHours, hourlyDay, cache: true,
       cacheCountsOnly, cacheGroupsOnly: cacheOnly };
     if (daily || rolling) opts.observeFact = (fact, cache) => {
       const model = validReportModel(fact.model) ? fact.model : null;
@@ -165,7 +165,7 @@ function readLocalReport(db, local, file, stamp, from, to, {
 }
 
 function readLedger(from, to, options) {
-  const { directory, metadataOnly, hourly, calendarHours, cache, sessions, cacheOnly, device, prefs } = options;
+  const { directory, metadataOnly, hourly, calendarHours, hourlyDay, cache, sessions, cacheOnly, device, prefs } = options;
   const local = { id: "local", kind: "local", aliases: ["local"] };
   let db;
   try {
@@ -186,7 +186,7 @@ function readLedger(from, to, options) {
         ((!device || device === local.id) && !summarize(local, [], { prefs }).hidden);
       if (visible) {
         if (stamp) Object.assign(local, readLocalReport(db, local, file, stamp, from, to, options));
-        else Object.assign(local, query(db, { dateRange: { from, to }, hourly, calendarHours }));
+        else Object.assign(local, query(db, { dateRange: { from, to }, hourly, calendarHours, hourlyDay }));
       }
     }
     const peerList = listPeerReports(db, { metadataOnly });
@@ -239,10 +239,13 @@ function mergePeer(remotes, peer) {
   });
 }
 
-function dayHourStarts(day) {
-  const { start, end } = dayBounds({ from: day, to: day });
-  return Array.from({ length: Math.ceil((end - start) / hourMs) }, (_, i) =>
+function dayHourAxis(from, to, today, now) {
+  if (from !== to || (from !== today && from !== shiftDay(today, -1))) return {};
+  const { start, end } = dayBounds({ from, to });
+  const hourStarts = Array.from({ length: Math.ceil((end - start) / hourMs) }, (_, i) =>
     new Date(start + i * hourMs).toISOString());
+  const elapsedHours = hourStarts.filter(start => Date.parse(start) <= now).length;
+  return { hourStarts, elapsedHours };
 }
 
 function alignDayHours({ kind, hourly, earlierHourly, lastSync, historyStart = -Infinity }, starts, now) {
@@ -261,6 +264,34 @@ function alignDayHours({ kind, hourly, earlierHourly, lastSync, historyStart = -
   return starts.map(start => reported.get(start) ?? null);
 }
 
+function projectHourTools(rows, costs) {
+  return rows.map(({ source, totalTokens, costUSD, costPartial, modelTokens, requests }) => ({
+    id: source, name: getProvider(source)?.label ?? source, totalTokens, costUSD, costPartial, modelTokens,
+    ...(costs ? { modelCosts: costs[source] } : {}),
+    ...(Number.isFinite(requests) ? { requests } : {}),
+  }));
+}
+
+function comparisonHours(device, starts, now, labelTools) {
+  const hours = alignDayHours(device, starts, now);
+  const { hourly, hourlyTools, hourlyModelCosts } = device;
+  const hasDetails = device.kind === "local" ? Array.isArray(hourlyTools)
+    : validHourlyTools(hourlyTools, hourly, hourlyModelCosts);
+  const detailIndex = new Map(hasDetails ? hourly?.map(({ start }, index) => [start, index]) : []);
+  return starts.map((_, index) => {
+    const hour = hours?.[index];
+    if (!hour) return null;
+    const { start, totalTokens, costUSD, costPartial } = hour;
+    const detail = detailIndex.get(start);
+    const result = { totalTokens, costUSD, costPartial };
+    if (detail !== undefined) {
+      result.tools = projectHourTools(hourlyTools[detail], hourlyModelCosts?.[detail]);
+      labelTools(result.tools);
+    }
+    return result;
+  });
+}
+
 function alignHours({ hourly, hourlyTools, hourlyModelCosts, hourlyCache, lastSync }, now, mobile) {
   if (!validHourly(hourly, lastSync)) return null;
   const end = hourStart(now);
@@ -276,11 +307,8 @@ function alignHours({ hourly, hourlyTools, hourlyModelCosts, hourlyCache, lastSy
     const cache = hourlyCache?.[index + offset];
     const aligned = mobile && validCache(cache) ? { ...hour, cache } : hour;
     if (!details) return aligned;
-    const costs = hourlyModelCosts?.[index + offset];
-    const tools = hourlyTools[index + offset].map(({ source, totalTokens, costUSD, costPartial, modelTokens }) => ({
-      id: source, name: getProvider(source)?.label ?? source, totalTokens, costUSD, costPartial, modelTokens,
-      ...(costs ? { modelCosts: costs[source] } : {}),
-    }));
+    const detail = index + offset;
+    const tools = projectHourTools(hourlyTools[detail], hourlyModelCosts?.[detail]);
     return { ...aligned, tools };
   });
 }
@@ -481,8 +509,8 @@ function readUsage(options = {}) {
   const today = localDay(new Date(now));
   const period = widgetTrends ? { date: today } : usagePeriod(options, today, mobile);
   const { date, from = widgetTrends ? shiftDay(date, 1 - widgetTrendDays) : date, to = date } = period;
-  const singleDay = options.panel && !options.external && from === to && (from === today || from === shiftDay(today, -1));
-  const hourStarts = singleDay ? dayHourStarts(from) : null;
+  const axis = options.panel && !options.external ? dayHourAxis(from, to, today, now) : {};
+  const { hourStarts } = axis;
   const hourly = !!hourStarts || widgetTrends || (!options.external && options.hourly === true);
   const cache = mobile || (!options.external && options.panel === true);
   const settings = { prefs, staleAfterSeconds, now, external: options.external, dailyTools: mobile, cache,
@@ -503,7 +531,6 @@ function readUsage(options = {}) {
       for (const hour of source.hourly ?? []) if (hour.tools) labelTools(hour.tools);
     }
   }
-  const axis = hourStarts ? { hourStarts, elapsedHours: hourStarts.filter(start => Date.parse(start) <= now).length } : {};
   return { ...period, ...axis, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, staleAfterSeconds,
     autoRefreshSeconds, lastSync: latestSync(sources), sources };
 }
@@ -512,6 +539,8 @@ function readUsageComparison(options) {
   const { prefs = {}, incoming, autoRefreshSeconds = 0, staleAfterSeconds = defaultStaleAfterSeconds } = options;
   const now = Date.now();
   const { from, to, today } = usagePeriod(options, localDay(new Date(now)), false);
+  const axis = dayHourAxis(from, to, today, now);
+  const { hourStarts } = axis;
   const days = (Date.parse(to) - Date.parse(from)) / dayMs + 1;
   const historyFrom = days < 14
     ? new Date(Math.max(Date.parse("0000-01-01"), Date.parse(from) - days * dayMs)).toISOString().slice(0, 10)
@@ -519,12 +548,14 @@ function readUsageComparison(options) {
   const settings = { prefs, staleAfterSeconds, now, dailyTools: true };
   const labelTools = usageToolLabeler();
   const sources = [];
-  for (const device of deviceReports({ from: historyFrom, to, incoming })) {
+  const hourlyDay = hourStarts ? from : undefined;
+  for (const device of deviceReports({ from: historyFrom, to, incoming, hourly: !!hourStarts, hourlyDay })) {
     const { id, name, hidden, lastSync, daily } = summarizeRange(device, historyFrom, to, settings);
     if (hidden) continue;
     for (const day of daily) labelTools(day.tools);
     sources.push({
       id, name, lastSync,
+      ...(hourStarts ? { hourly: comparisonHours(device, hourStarts, now, labelTools) } : {}),
       daily: daily.map(({ date, tools }) => ({
         date,
         tools: tools.map(({ id, name, totalTokens, costUSD, costPartial, requests, modelTokens, modelCosts }) => ({
@@ -533,7 +564,7 @@ function readUsageComparison(options) {
       })),
     });
   }
-  return { from, to, today, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  return { from, to, today, ...axis, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     autoRefreshSeconds, lastSync: latestSync(sources), sources };
 }
 

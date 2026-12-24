@@ -2,7 +2,8 @@
 
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { dailyUsage, rangeDays, shiftDate, sumUsage } = require("../dashboard/public/usage-math.mjs");
+const { dailyUsage, hourLabels, rangeDays, shiftDate, sumUsage,
+  trendTickIndices, usageFormatters } = require("../dashboard/public/usage-math.mjs");
 const { adjacentPeriod } = require("../dashboard/public/usage-days.mjs");
 
 test("report navigation keeps the span and restores presets at today's boundary", () => {
@@ -33,6 +34,58 @@ test("dashboard date arithmetic is inclusive across calendar and DST boundaries"
   assert.equal(rangeDays("2024-03-09", "2024-03-11"), 3);
   assert.equal(rangeDays("2024-11-02", "2024-11-04"), 3);
   assert.equal(rangeDays("2024-12-31", "2024-12-31"), 1);
+});
+
+test("trend hour labels preserve local clock time and distinguish repeated hours in details", () => {
+  const beforeFallBack = Date.UTC(2026, 10, 1, 4);
+  const beforeSpringForward = Date.UTC(2026, 2, 8, 5);
+  const starts = (first, hours) => Array.from({ length: hours },
+    (_, index) => new Date(first + index * 3_600_000).toISOString());
+  const zone = "America/New_York";
+  const fall = starts(beforeFallBack, 25);
+  const spring = starts(beforeSpringForward, 23);
+  const fallTicks = hourLabels(fall, zone);
+  const springTicks = hourLabels(spring, zone);
+  assert.deepEqual(fallTicks.slice(0, 4), ["00:00", "01:00", "01:00", "02:00"]);
+  assert.deepEqual(springTicks.slice(0, 4), ["00:00", "01:00", "03:00", "04:00"]);
+  assert.deepEqual(hourLabels(fall, zone, { distinguishRepeated: true }).slice(0, 4),
+    ["00:00", "01:00 GMT-4", "01:00 GMT-5", "02:00"]);
+  const troll = hourLabels(starts(Date.UTC(2026, 9, 24, 22), 6), "Antarctica/Troll", {
+    distinguishRepeated: true,
+  });
+  assert.deepEqual(troll.map((label) => label.replace(/ GMT\+0$/, " GMT")),
+    ["00:00", "01:00 GMT+2", "02:00 GMT+2", "01:00 GMT", "02:00 GMT", "03:00"]);
+  for (const hours of [fallTicks, springTicks, hourLabels(starts(Date.UTC(2026, 0, 1, 5), 24), zone)]) {
+    assert.deepEqual(trendTickIndices(hours.length, { hours }).map((i) => hours[i]),
+      ["00:00", "04:00", "08:00", "12:00", "16:00", "20:00", "23:00"]);
+    assert.deepEqual(trendTickIndices(hours.length, { hours, limit: 3 }).map((i) => hours[i]),
+      ["00:00", "12:00", "23:00"]);
+  }
+});
+
+test("trend day ticks keep the endpoints and distribute labels across the range", () => {
+  assert.deepEqual(trendTickIndices(0), []);
+  assert.deepEqual(trendTickIndices(1), [0]);
+  assert.deepEqual(trendTickIndices(7), [0, 1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(trendTickIndices(30), [0, 5, 10, 15, 19, 24, 29]);
+  assert.deepEqual(trendTickIndices(30, { limit: 3 }), [0, 15, 29]);
+});
+
+test("trend numbers share localized compact counts and signed USD precision", () => {
+  for (const [language, short] of [["en", "12.3K"], ["zh-CN", "1.2万"]]) {
+    const { compact, cost } = usageFormatters(language);
+    assert.equal(compact(12345), short);
+    assert.equal(compact(null), "—");
+    assert.equal(cost(null), "—");
+    assert.equal(cost(0), "$0.00");
+    assert.equal(cost(-12.345), "-$12.35");
+    assert.equal(cost(0.00125), "$0.0013");
+    assert.equal(cost(0.0000125), "$0.000013");
+    assert.equal(cost(0.0000009), "<$0.000001");
+    assert.equal(cost(-0.0000009), ">−$0.000001");
+    assert.equal(cost(-12345, { axis: true }), "−$" + short);
+    assert.equal(cost(0, { axis: true }), "$0");
+  }
 });
 
 test("dashboard usage totals preserve unknown, partial, and known zero costs", () => {

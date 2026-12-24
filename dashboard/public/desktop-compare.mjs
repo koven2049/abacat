@@ -1,5 +1,5 @@
 import { createReportDates, reportHeading } from "./desktop-dates.mjs";
-import { rangeDays } from "./usage-days.mjs";
+import { usageFormatters } from "./usage-math.mjs";
 import { comparison, choices, csvCell, dateSpan, distribution, rank, totalOf } from "./compare-math.mjs";
 import { drawTrend, spark } from "./compare-charts.mjs";
 
@@ -125,7 +125,7 @@ export function createDesktopCompare(deps) {
     metric: "tokens",
     view: "amount",
     bucket: "day",
-    window: 7,
+    window: 0,
     filters: emptyFilters(),
     sort: "total",
     descending: true,
@@ -136,7 +136,7 @@ export function createDesktopCompare(deps) {
   let report, labels, data, shown, focus, mix, pending, refreshTimer, cleanupChart;
   let active = false;
   let lastSingle = "";
-  let formatNumber, formatExact, collator;
+  let format, formatExact, collator;
   const dimension = (dim) =>
     ({
       model: t("模型", "Model"),
@@ -159,16 +159,8 @@ export function createDesktopCompare(deps) {
       : [t("上期", "Previous"), t("本期", "Selected")];
   function amount(n, exact = false) {
     if (n == null) return "—";
-    if (state.metric === "cost") {
-      if (n && Math.abs(n) < 0.000001) return n > 0 ? "<$0.000001" : ">−$0.000001";
-      if (exact || Math.abs(n) < 1000)
-        return (
-          "$" +
-          n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: Math.abs(n) < 0.01 ? 6 : 2 })
-        );
-      return "$" + formatNumber.format(n);
-    }
-    return (exact ? formatExact : formatNumber).format(n);
+    if (state.metric === "cost") return format.cost(n);
+    return exact ? formatExact.format(n) : format.compact(n);
   }
   function delta(n, pp = false) {
     if (n == null) return "—";
@@ -225,6 +217,11 @@ export function createDesktopCompare(deps) {
   function insight() {
     if (!focus) return "";
     const options = Object.fromEntries(shown.map((r) => [r.id, r.name]));
+    if (data.n === 1) {
+      return `<div class="focuspick">${dot(focus.index)}${select("focus", dimension(key()), options, focus.id)}</div>
+        <div class="stat"><span class="note">${metrics()[state.metric]}</span><div class="statline">${esc(amount(focus.total))}</div></div>
+        <div class="stat"><span class="note">${t("时段占比", "Share")}</span><div class="statline">${pct(focus.share)}</div></div>`;
+    }
     const stat = (title, x, y, change, cls) => `<div class="stat"><span class="note">${title}</span>
       <div class="statline">${esc(x)}${icon("arrow")}${esc(y)}<span class="change ${cls}">${change}</span></div></div>`;
     const unit = {
@@ -244,7 +241,7 @@ export function createDesktopCompare(deps) {
     const bucket =
       data.n >= 8
         ? select("bucket", t("时间粒度", "Interval"), opts, state.bucket)
-        : '<span class="note">' + (data.n === 1 ? t("含前一天", "With previous day") : opts.day) + "</span>";
+        : '<span class="note">' + (data.hourly ? t("按小时", "Hourly") : opts.day) + "</span>";
     const legend = shown
       .map(
         (r) => `<button class="key" data-do="focus" aria-pressed="${r === focus}" data-val="${esc(r.id)}"
@@ -332,10 +329,12 @@ export function createDesktopCompare(deps) {
       spark: t("用量趋势", "Trend"),
       total: state.metric === "tokens" ? t("总 Token", "Total tokens") : metrics()[state.metric],
       share: t("时段占比", "Share"),
-      before: a + t("日均", " avg."),
-      after: b + t("日均", " avg."),
-      rate: t("日均增幅", "Growth"),
-      pp: t("占比变化", "Share Δ"),
+      ...(data.n > 1 ? {
+        before: a + t("日均", " avg."),
+        after: b + t("日均", " avg."),
+        rate: t("日均增幅", "Growth"),
+        pp: t("占比变化", "Share Δ"),
+      } : {}),
     };
   }
   function sorted() {
@@ -360,6 +359,9 @@ export function createDesktopCompare(deps) {
       .join("");
     const number = (v, partial = false) =>
       `<td title="${esc(amount(v, true))}">${esc(amount(v))}${partial && v != null ? " *" : ""}</td>`;
+    const changes = r => data.n > 1
+      ? `${number(r.before)}${number(r.after)}<td class="strong ${sign(r.rate)}">${growth(r)}</td><td class="${sign(r.pp)}">${delta(r.pp, true)}</td>`
+      : "";
     const body = rows
       .map(
         (r) => `<tr class="detailsRow ${r === focus ? "picked" : ""} c${r.index}">
@@ -368,7 +370,7 @@ export function createDesktopCompare(deps) {
       <td>${spark(r.curve, r.color)}</td>${number(r.total, r.partial)}
       <td><svg class="sharebar" aria-hidden="true" viewBox="0 0 100 8" preserveAspectRatio="none"><rect width="100" height="8" rx="4" fill="var(--line)"/>
       <rect width="${Math.min(100, Math.max(0, 100 * r.share))}" height="8" rx="4" fill="${r.color}"/></svg>${pct(r.share)}</td>
-      ${number(r.before)}${number(r.after)}<td class="strong ${sign(r.rate)}">${growth(r)}</td><td class="${sign(r.pp)}">${delta(r.pp, true)}</td></tr>`
+      ${changes(r)}</tr>`
       )
       .join("");
     return `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>${body ? "" : `<div class="empty">${t("没有匹配的名称", "No matching names")}${act("unsearch", t("清除搜索", "Clear search"), "btn")}</div>`}`;
@@ -379,7 +381,7 @@ export function createDesktopCompare(deps) {
       <div class="group">${search("find", t(key() === "agent" ? "搜索 " : "搜索", "Search ") + dimension(key()), state.query)}
       ${act("export", icon("download") + t("导出", "Export"), "btn", t("导出 CSV", "Export CSV"))}</div></div>
       <div class="tablewrap">${tableRows()}</div>
-      <div class="bar footer"><span>${t("日均对比", "Daily averages")}　${data.note}</span><span>${t("日期时区", "Time zone")}　${esc(report.timezone)}</span></div></section>`;
+      <div class="bar footer"><span>${data.n > 1 ? t("日均对比", "Daily averages") + "　" + data.note : ""}</span><span>${t("日期时区", "Time zone")}　${esc(report.timezone)}</span></div></section>`;
   }
   function refreshTable() {
     const wrapper = results.querySelector(".tablewrap");
@@ -395,10 +397,7 @@ export function createDesktopCompare(deps) {
         cols.name,
         cols.total,
         cols.share,
-        cols.before,
-        cols.after,
-        cols.rate,
-        cols.pp,
+        ...(data.n > 1 ? [cols.before, cols.after, cols.rate, cols.pp + t("（百分点）", " (pp)")] : []),
         t("部分已知", "Partial"),
         ...data.dates,
       ],
@@ -406,15 +405,16 @@ export function createDesktopCompare(deps) {
         r.name,
         r.total,
         pct(r.share),
-        r.before,
-        r.after,
-        r.isNew ? t("新增", "New") : r.rate == null ? "" : pct(r.rate),
-        r.pp == null ? "" : +(r.pp * 100).toFixed(4),
+        ...(data.n > 1 ? [
+          r.before,
+          r.after,
+          r.isNew ? t("新增", "New") : r.rate == null ? "" : pct(r.rate),
+          r.pp == null ? "" : +(r.pp * 100).toFixed(4),
+        ] : []),
         r.partial ? 1 : 0,
         ...r.daily,
       ]),
     ];
-    rows[0][6] += t("（百分点）", " (pp)");
     const csv = rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
     const link = document.createElement("a");
     const url = URL.createObjectURL(new Blob(["\ufeff", csv], { type: "text/csv;charset=utf-8;" }));
@@ -444,12 +444,12 @@ export function createDesktopCompare(deps) {
       t("计算方式", "Calculation details"),
       `<div class="guide">
       <h3>${t("趋势与占比", "Trends and shares")}</h3><p>${t(
-        "按周从结束日期往前每 7 天分组，按月使用自然月。用量按每组实际天数取日均。占比按同组全部已知用量计算，选择折线或搜索明细不改变分母。",
-        "Weeks count back from the end date. Weeks and calendar months use daily averages over the included days. Shares use all measured usage after filtering, even when lines are hidden."
+        "今天和昨天按小时显示，其他日期按天显示。请求数仅按天汇总。费用从所选时段起累计。按周从结束日期往前每 7 天分组，按月使用自然月，Token 和请求数取日均。占比按组内全部已知用量计算，选择折线或搜索明细不改变分母。",
+        "Today and yesterday show hourly data. Other dates and requests use daily totals. Cost accumulates from the start of the range. Weeks count back from the end date. Weeks and calendar months show daily averages for tokens and requests. Shares use each bucket’s known usage, even when lines are hidden."
       )}</p>
       <h3>${t("日均与占比变化", "Growth and share change")}</h3><p>${data.note}</p><p>${t(
-        "满 14 天时比较首、末各 7 天，否则与上一等长时段比较。日均增幅为相对变化，占比变化用百分点表示。前期为零且本期有用量时标为「新增」。",
-        "Ranges of at least 14 days compare the first and last 7 days. Shorter ranges compare with the preceding equal interval. Growth uses daily averages. Share changes use percentage points. New indicates a zero baseline."
+        "单日不显示日均增幅。2 至 13 天与上一等长时段比较，满 14 天时比较首、末各 7 天。日均增幅为相对变化，占比变化用百分点表示。前期为零且本期有用量时标为「新增」。",
+        "Ranges of at least 14 days compare the first and last 7 days. Ranges of 2 to 13 days use the preceding equal period. Single days omit growth. Growth uses daily averages. Share changes use percentage points. New indicates a zero baseline."
       )}</p>
       <h3>${t("数据范围", "Coverage")}</h3><p>${t(
         "账本没有按模型拆分的请求数。按 Agent 或设备对比并取消模型筛选后，可查看请求数。系列和厂商按模型名称归类，未识别的名称单列。",
@@ -567,11 +567,15 @@ export function createDesktopCompare(deps) {
     if (!active || !report) return;
     cleanupChart?.();
     const locale = language();
-    formatExact = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
-    formatNumber = new Intl.NumberFormat(locale, { notation: "compact", maximumSignificantDigits: 3 });
+    formatExact = new Intl.NumberFormat(locale, { maximumFractionDigits: 6 });
+    format = usageFormatters(locale);
     collator = new Intl.Collator(locale, { numeric: true, sensitivity: "base" });
     labels = choices(report, locale);
     data = comparison(report, state, labels, locale);
+    if (!Object.hasOwn(headings(), state.sort)) {
+      state.sort = "total";
+      state.descending = true;
+    }
     data.list.forEach((r, i) => {
       r.index = i % palette.length;
       r.color = palette[r.index];
@@ -595,6 +599,7 @@ export function createDesktopCompare(deps) {
     state.focus = focus?.id;
     const hints = [];
     if (data.flags.waiting) hints.push(t("部分设备尚未同步。", "Some devices have not synced."));
+    if (data.flags.missingHours) hints.push(t("部分设备缺少小时明细。", "Some devices lack hourly breakdowns."));
     if (data.flags.missingModels) hints.push(t("部分用量缺少模型明细。", "Some usage lacks model details."));
     if (data.flags.partial)
       hints.push(
@@ -617,7 +622,8 @@ export function createDesktopCompare(deps) {
     };
     const share = state.view === "share";
     const metric = { tokens: t("Token", "tokens"), cost: "USD", calls: t("请求数", "requests") }[state.metric];
-    const unit = share ? t("占比", "Share") : (state.bucket === "day" ? "" : t("日均 ", "Avg. daily ")) + metric;
+    const unit = share ? t("占比", "Share") : state.metric === "cost" ? t("累计 USD", "Cum. USD")
+      : (state.bucket === "day" ? "" : t("日均 ", "Avg. daily ")) + metric;
     const plot = results.querySelector(".plot");
     if (shown.some((r) => r.series.some(Number.isFinite))) {
       cleanupChart = drawTrend(plot, {
@@ -627,7 +633,7 @@ export function createDesktopCompare(deps) {
         unit,
         share,
         t,
-        format: share ? pct : (v) => amount(v),
+        format: share ? pct : state.metric === "cost" ? (v) => format.cost(v, { axis: true }) : format.compact,
         exact: share ? pct : (v) => amount(v, true),
       });
     } else {
@@ -789,9 +795,8 @@ export function createDesktopCompare(deps) {
       const next = await api("/usage?format=compare&" + dates.params(), { signal: controller.signal });
       if (!active || controller.signal.aborted) return;
       if (!report || report.from !== next.from || report.to !== next.to) {
-        const length = rangeDays(next.from, next.to);
-        state.bucket = length >= 35 ? "week" : "day";
-        state.window = length > 7 ? 7 : 0;
+        state.bucket = "day";
+        state.window = 0;
         if (!state.pins) state.focus = null;
       }
       report = next;

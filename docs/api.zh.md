@@ -172,6 +172,15 @@ API 默认关闭。`--enable-external-api` 仅设置初始值。网页保存的�
 只返回可见设备。`daily[].tools` 按 Agent 提供 Token、估算费用、请求数、`modelTokens` 及可用时的 `modelCosts`。
 每个模型的费用字段为 `costUSD` 和 `costPartial`。不含会话内容或按模型拆分的请求数。该格式仅用于看板会话。
 
+选择今天或昨天时（包括 `from` 和 `to` 相同的自选日期），响应会带上
+`hourStarts` 和 `elapsedHours`。`hourStarts` 是 ISO 时间戳，沿用用量页的看板本地时区
+与自然日小时轴，包含夏令时变动。`elapsedHours` 是截至当前小时的起点数。
+每台可见设备的 `hourly` 数组与 `hourStarts` 逐项对应。未上报或未来的小时为
+`null`，已上报项含 `totalTokens`、`costUSD` 和 `costPartial`。
+有分时明细时，`tools` 沿用每日 Agent 字段，已知请求数时提供 `requests`。
+`tools: []` 表示确认没有 Agent 用量，省略 `tools` 表示仅有设备合计。
+分时数据覆盖所选日，上一时段仍通过 `daily` 提供。
+
 ## 会话分析
 
 管理员登录后可用 `GET /api/v1/usage/sessions?from=YYYY-MM-DD&to=YYYY-MM-DD`。

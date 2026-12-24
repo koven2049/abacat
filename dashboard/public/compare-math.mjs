@@ -1,5 +1,5 @@
 import { rangeDays, shiftDate } from "./usage-days.mjs";
-import { splitRankRows } from "./usage-math.mjs";
+import { hourLabels, idleHour, splitRankRows, withCumulative } from "./usage-math.mjs";
 
 const modelGroups = [
   [/^(?:chat)?gpt(?:[-_ .\d]|$)|^codex(?:[-_ .]|$)/, "GPT", "OpenAI"],
@@ -64,11 +64,13 @@ export function choices(report, locale) {
   for (const device of report.sources) counts.set(device.name, (counts.get(device.name) ?? 0) + 1);
   for (const device of report.sources) {
     labels.device.set(device.id, counts.get(device.name) > 1 ? device.name + " · " + device.id.slice(-6) : device.name);
-    for (const day of device.daily)
+    for (const day of device.daily) {
+      if (report.from === report.to && day.date !== report.from) continue;
       for (const tool of day.tools) {
         labels.agent.set(tool.id, tool.name);
         for (const model of Object.keys(tool.modelTokens)) if (model) labels.model.set(model, model);
       }
+    }
   }
   const order = new Intl.Collator(locale, { numeric: true, sensitivity: "base" });
   for (const key of Object.keys(labels)) {
@@ -88,36 +90,51 @@ export function comparison(report, state, labels, locale) {
   const n = rangeDays(from, to);
   const long = n >= 14;
   const days = long ? 7 : n;
-  const start = long ? from : shiftDate(from, -n);
-  const offset = long ? 0 : n;
+  const single = n === 1;
+  const offset = single || long ? 0 : n;
+  const start = shiftDate(from, -offset);
   const dates = Array.from({ length: n }, (_, i) => shiftDate(from, i));
-  const chartDates = n === 1 ? [start, from] : dates;
-  const bins = buckets(chartDates, bucket, locale);
+  // Only daily reports have request counts. Never apportion them by token weights.
+  const hourly = single && metric !== "calls" && !!report.hourStarts?.length;
+  const bins = hourly
+    ? hourLabels(report.hourStarts, report.timezone, { distinguishRepeated: true })
+      .map((tick, i) => ({ start: i, end: i, hour: true, label: tick, tick }))
+    : buckets(dates, bucket, locale);
   const rows = new Map();
   const selected = (dim, id) => !filters[dim].length || filters[dim].includes(id);
-  const flags = { missingModels: false, partial: false, waiting: false };
+  const deviceTotals = mode === "device" && !filters.agent.length && !filters.model.length;
+  const flags = { missingModels: false, missingHours: false, partial: false, waiting: false };
   const order = new Intl.Collator(locale, { numeric: true, sensitivity: "base" });
-
-  function record(index, id, name, amount, partial) {
-    if (!rows.has(id)) rows.set(id, { id, name, cells: Array(n + offset) });
-    const cells = rows.get(id).cells;
-    const cell = (cells[index] ??= { value: null, partial: false });
-    add(cell, amount, partial);
-    flags.partial ||= cell.partial;
-  }
 
   for (const device of report.sources) {
     if (!selected("device", device.id)) continue;
     flags.waiting ||= !device.lastSync;
-    for (const day of device.daily) {
-      const i = rangeDays(start, day.date) - 1;
-      if (i < 0 || i >= n + offset) continue;
-      for (const tool of day.tools) {
+    const coverage = hourly ? bins.map((_, i) => {
+      const hour = device.hourly?.[i];
+      return !!hour && (deviceTotals || !!hour.tools || idleHour(hour));
+    }) : null;
+    function collect(index, tools, isHour = false) {
+      function record(id, name, amount, partial) {
+        if (!rows.has(id)) rows.set(id, { id, name, cells: Array(n + offset), hours: [], coverage: new Set() });
+        const row = rows.get(id);
+        const cells = isHour ? row.hours : row.cells;
+        const cell = (cells[index] ??= { value: null, partial: false });
+        add(cell, amount, partial);
+        if (hourly) row.coverage.add(coverage);
+        flags.partial ||= cell.partial;
+      }
+      if (isHour && deviceTotals) {
+        const hour = device.hourly[index];
+        record(device.id, labels.device.get(device.id), metric === "tokens" ? hour.totalTokens : hour.costUSD,
+          metric === "cost" && hour.costPartial);
+        return;
+      }
+      for (const tool of tools) {
         if (!selected("agent", tool.id)) continue;
         const id = mode === "device" ? device.id : tool.id;
         if (mode !== "model" && !filters.model.length) {
           const value = metric === "tokens" ? tool.totalTokens : metric === "calls" ? tool.requests : tool.costUSD;
-          record(i, id, labels[mode].get(id), value, metric === "cost" && tool.costPartial);
+          record(id, labels[mode].get(id), value, metric === "cost" && tool.costPartial);
           continue;
         }
         // Model filters use reported amounts only. Request counts cannot be split by token weights.
@@ -129,14 +146,13 @@ export function comparison(report, state, labels, locale) {
           const model = modelGroup(name, by);
           const cost = Object.hasOwn(tool.modelCosts ?? {}, name) ? tool.modelCosts[name] : null;
           const amount = metric === "tokens" ? tokens : (cost?.costUSD ?? null);
-          if (mode === "model") record(i, "m:" + model, model, amount, metric === "cost" && cost?.costPartial);
-          else record(i, id, labels[mode].get(id), amount, metric === "cost" && cost?.costPartial);
+          if (mode === "model") record("m:" + model, model, amount, metric === "cost" && cost?.costPartial);
+          else record(id, labels[mode].get(id), amount, metric === "cost" && cost?.costPartial);
         }
         if (assigned !== tool.totalTokens || (!assigned && tool.costUSD && !Object.keys(tool.modelTokens).length)) {
           flags.missingModels = true;
           if (mode === "model" && !filters.model.length && metric === "tokens" && tool.totalTokens > assigned) {
             record(
-              i,
               "unassigned",
               locale === "en" ? "Unspecified model" : "未标明模型",
               tool.totalTokens - assigned,
@@ -146,6 +162,13 @@ export function comparison(report, state, labels, locale) {
         }
       }
     }
+    for (const day of device.daily) {
+      const i = rangeDays(start, day.date) - 1;
+      if (i >= 0 && i < n + offset) collect(i, day.tools);
+    }
+    coverage?.forEach((known, i) => {
+      if (known) collect(i, device.hourly[i].tools ?? [], true);
+    });
   }
 
   const list = [];
@@ -153,6 +176,7 @@ export function comparison(report, state, labels, locale) {
     const values = Array.from(row.cells, (cell) => (cell ? cell.value : 0));
     const daily = values.slice(offset);
     const prior = values.slice(0, days);
+    if (!daily.some(v => v !== 0) && !prior.some(v => v !== 0)) continue;
     // Absence of a record is idle. A reported row with no price must remain unknown even next to idle days.
     function sumRange(start, length) {
       const cells = row.cells.slice(start, start + length);
@@ -161,20 +185,34 @@ export function comparison(report, state, labels, locale) {
     row.total = sumRange(offset, n);
     row.daily = daily;
     row.partial = row.cells.some((c) => c?.partial);
-    const first = sumRange(0, days);
+    const first = single ? null : sumRange(0, days);
     const last = sumRange(values.length - days, days);
     row.before = first === null ? null : first / days;
     row.after = last === null ? null : last / days;
     row.isNew = row.before === 0 && row.after > 0;
     row.rate = first > 0 && last !== null ? last / first - 1 : null;
-    const chartOffset = n === 1 ? 0 : offset;
-    row.curve = bins.map((bin) => {
-      const size = bin.end - bin.start + 1;
-      const amount = sumRange(chartOffset + bin.start, size);
-      return amount == null ? null : amount / size;
+    // The daily report owns the totals. Only the plotted series uses hourly coverage.
+    const coverage = [...row.coverage];
+    if (coverage.some(hours => hours.slice(0, report.elapsedHours).includes(false))) flags.missingHours = true;
+    const periods = bins.map(({ start, end }) => {
+      const cells = hourly ? [row.hours[start]] : row.cells.slice(offset + start, offset + end + 1);
+      const active = cells.some(Boolean);
+      const measured = !hourly || coverage.some(hours => hours[start]);
+      const value = !measured ? null : active ? totalOf(cells.map(c => c?.value)) : 0;
+      return { active, measured, value, partial: !measured || cells.some(c => c?.partial), size: end - start + 1 };
     });
-    if (daily.some((v) => v !== 0) || prior.some((v) => v !== 0)) list.push(row);
+    if (metric === "cost" && state.view !== "share") {
+      const costs = periods.map(p => ({
+        active: p.active, totalTokens: p.measured ? 0 : null, costUSD: p.value, costPartial: p.partial,
+      }));
+      row.curve = withCumulative(costs).map(p => p.cumulativeCost);
+    } else {
+      row.curve = periods.map(p => p.value == null ? null : p.value / p.size);
+    }
+    list.push(row);
     delete row.cells;
+    delete row.hours;
+    delete row.coverage;
   }
   list.sort((a, b) => rank(a.total, b.total, true) || order.compare(a.name, b.name));
   const total = totalOf(list.map((row) => row.total));
@@ -188,8 +226,8 @@ export function comparison(report, state, labels, locale) {
     row.pp = row.fromShare === null || row.toShare === null ? null : row.toShare - row.fromShare;
     row.series = state.view === "share" ? row.curve.map((v, i) => fraction(v, totals[i])) : row.curve;
   }
-  const note = dateSpan(start, shiftDate(start, days - 1)) + " → " + dateSpan(shiftDate(to, 1 - days), to);
-  return { n, dates, long, bins, list, flags, total, note };
+  const note = single ? "" : dateSpan(start, shiftDate(start, days - 1)) + " → " + dateSpan(shiftDate(to, 1 - days), to);
+  return { n, dates, long, hourly, bins, list, flags, total, note };
 }
 
 export function rank(a, b, descending) {

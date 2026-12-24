@@ -195,6 +195,16 @@ The response bounds describe the selection. For 1–13 days, `sources[].daily` a
 For visible devices only, `daily[].tools` includes agent totals, request counts, `modelTokens` and, where available, `modelCosts` with `costUSD` and `costPartial`.
 This dashboard session format omits session content and per-model request counts.
 
+For a selection of today or yesterday, including equal `from` and `to` dates, the response includes
+`hourStarts` and `elapsedHours`. The hour starts are ISO timestamps on the same dashboard-local
+calendar axis as the usage panel, including daylight saving transitions. `elapsedHours` counts
+starts through the current hour. Each visible device's `hourly` array aligns with `hourStarts`.
+An entry is `null` for an unreported or future hour, or contains `totalTokens`, `costUSD` and
+`costPartial`. Where a breakdown is available, `tools` uses the daily tool fields with
+`requests` included when known. An empty `tools` array denotes a reported hour with no agent usage.
+An omitted `tools` field indicates that only the device total is available. The hourly data covers
+the selected day. `daily` still provides the preceding interval.
+
 ## Session analysis
 
 Signed-in administrators can request `GET /api/v1/usage/sessions?from=YYYY-MM-DD&to=YYYY-MM-DD`.

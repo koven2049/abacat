@@ -1,3 +1,5 @@
+import { trendTickIndices } from "./usage-math.mjs";
+
 const SVG_NS = "http://www.w3.org/2000/svg";
 const TICK_STEPS = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
 let gradientId = 0;
@@ -81,7 +83,7 @@ function areaPath(run, baseline) {
 }
 
 function plotLine(doc, layer, line, chart) {
-  const { count, x, y, rem, filled, selected } = chart;
+  const { count, latest, x, y, rem, filled, selected } = chart;
   const runs = segments(line.series, count, x, y);
   if (filled && runs.some((run) => run.length > 1)) {
     const id = `compare-trend-fill-${++gradientId}`;
@@ -108,7 +110,7 @@ function plotLine(doc, layer, line, chart) {
   for (const run of runs) {
     run.forEach((point, i) => {
       if (count > 18 && i !== 0 && i !== run.length - 1) return;
-      const last = point.index === count - 1;
+      const last = point.index === latest;
       layer.append(svg(doc, "circle", {
         cx: point.x, cy: point.y, r: rem * (last ? .256 : selected ? .197 : .169),
         fill: last ? line.color : "var(--surface)", stroke: last ? "var(--surface)" : line.color,
@@ -128,6 +130,9 @@ export function drawTrend(el, { bins, lines, focus, unit, share, format, exact, 
   const doc = el.ownerDocument;
   const view = doc.defaultView;
   const count = bins.length;
+  const latest = bins.findLastIndex((_, index) => lines.some((line) => Number.isFinite(line.series[index])));
+  const hours = bins[0]?.hour ? bins.map((bin) => bin.tick) : undefined;
+  const grouped = !hours && bins.some((bin) => bin.start !== bin.end);
   const bounds = extent(lines.map((line) => line.series), count);
   const ordered = [...lines].sort((a, b) => Number(a.id === focus) - Number(b.id === focus));
   const chart = svg(doc, "svg", { "aria-hidden": "true" });
@@ -140,9 +145,9 @@ export function drawTrend(el, { bins, lines, focus, unit, share, format, exact, 
   const status = html(doc, "span", "compare-chart-status");
   status.setAttribute("role", "status");
   const accessibility = {
-    tabindex: count ? "0" : null,
+    tabindex: latest >= 0 ? "0" : null,
     role: "group",
-    "aria-label": unit + (count
+    "aria-label": unit + (latest >= 0
       ? t("趋势，按方向键查看各时段", " trend. Use arrow keys to inspect each period.")
       : t("趋势", " trend"))
   };
@@ -238,18 +243,21 @@ export function drawTrend(el, { bins, lines, focus, unit, share, format, exact, 
       }));
       text(format(tick.value), { x: left - .72 * rem, y: tick.y + .24 * rem, "text-anchor": "end" });
     }
-    let labels = Math.min(count, Math.max(2, Math.min(8, Math.floor((right - left) / (rem * 4.85)) + 1)));
-    if (count > labels && count <= 18) {
-      const stride = Math.ceil((count - 1) / (labels - 1));
-      labels = Math.max(2, Math.floor((count - 1) / stride) + 1);
+    const capacity = Math.max(2, Math.floor((right - left) / (rem * 4.85)) + 1);
+    let limit = narrow ? Math.min(7, capacity) : 7;
+    if (grouped) {
+      limit = Math.min(8, capacity);
+      if (count > limit && count <= 18) {
+        const stride = Math.ceil((count - 1) / (limit - 1));
+        limit = Math.max(2, Math.floor((count - 1) / stride) + 1);
+      }
     }
-    for (let i = 0; i < labels; i++) {
-      const index = Math.round(i * (count - 1) / Math.max(1, labels - 1));
+    for (const index of trendTickIndices(count, { hours, limit })) {
       const anchor = count === 1 ? "middle" : index === 0 ? "start" : index === count - 1 ? "end" : "middle";
       text(bins[index].tick, { x: x(index), y: h - .21 * rem, "text-anchor": anchor });
     }
     for (const line of ordered) {
-      plotLine(doc, layer, line, { count, x, y, rem, filled: lines.length === 1, selected: line.id === focus });
+      plotLine(doc, layer, line, { count, latest, x, y, rem, filled: lines.length === 1, selected: line.id === focus });
     }
     if (active >= 0) show(active, announced, true);
   }
@@ -261,17 +269,18 @@ export function drawTrend(el, { bins, lines, focus, unit, share, format, exact, 
     if (!rect.width) return;
     const px = (event.clientX - rect.left) * w / rect.width;
     const index = Math.round((px - left) / (right - left) * (count - 1));
-    show(Math.max(0, Math.min(count - 1, index)));
+    const selected = Math.max(0, Math.min(count - 1, index));
+    show(selected > latest ? -1 : selected);
   }
 
   function keydown(event) {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
-    const index = active < 0 ? count - 1 : active;
+    const index = active < 0 ? latest : active;
     switch (event.key) {
       case "ArrowLeft": show(Math.max(0, index - 1), true); break;
-      case "ArrowRight": show(Math.min(count - 1, index + 1), true); break;
+      case "ArrowRight": show(Math.min(latest, index + 1), true); break;
       case "Home": show(0, true); break;
-      case "End": show(count - 1, true); break;
+      case "End": show(latest, true); break;
       case "Escape": show(-1); break;
       default: return;
     }
@@ -280,12 +289,12 @@ export function drawTrend(el, { bins, lines, focus, unit, share, format, exact, 
 
   const events = new AbortController();
   const bind = (name, listener) => el.addEventListener(name, listener, { signal: events.signal });
-  if (count) {
+  if (latest >= 0) {
     bind("pointermove", point);
     bind("pointerdown", point);
     bind("pointerleave", (event) => { if (!announced && event.pointerType !== "touch") show(-1); });
     bind("pointercancel", () => show(-1));
-    bind("focus", () => { if (active < 0) show(count - 1, true); });
+    bind("focus", () => { if (active < 0) show(latest, true); });
     bind("blur", () => show(-1));
     bind("keydown", keydown);
   }

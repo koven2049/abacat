@@ -22,12 +22,14 @@ regardless of share. Longer lists show the top four and group the rest under **O
 
 ## Usage comparison
 
-Open **Compare** (`#compare`) next to Usage. The date range and single-device selection carry over within the tab. For a three-month view, choose **Last 90 days** and **Weekly**. Weeks count back from the end date. Calendar months and weeks show averages over the selected days in each bucket. **Share** uses the bucket total.
+Open **Compare** (`#compare`) next to Usage. The date range and single-device selection carry over within the tab. Today and yesterday show hourly trends. Other ranges default to daily values. Request counts use daily data. Single-day charts include just that date, and the table and CSV omit growth against the previous day.
 
+- Tokens show each interval’s usage. Costs accumulate from the start of the selection. **Weekly** groups count back seven days at a time from the end date. **Monthly** uses calendar months. Both show daily averages for tokens and requests, and cumulative cost at each group’s end. **Share** uses each group’s known usage.
+- Future and unreported hours remain blank. Remote devices may only have hourly totals beyond the latest 24 hours. Select **Devices** to see these totals. Model and agent trends use available hourly details. Whole-day totals use daily reports.
 - Compare models, agents or devices. Models can be grouped by family or provider. Unrecognized names remain separate. Request counts are available without a model breakdown or filter.
 - Filters affect the entire page. The trend starts with the top four by total usage and supports up to six items. Click a row name to isolate it. Searching and choosing lines preserve the denominator.
-- The distribution can use the final 7 or 30 days or the full range. Sort the full-range table by clicking a heading or export matching rows with daily values to CSV.
-- Ranges of at least 14 days compare the first and last 7 days. Shorter ranges use the preceding equal period. Growth compares daily averages and share changes use percentage points. New identifies a zero baseline. Estimates include known amounts only. Missing prices and model details are flagged.
+- The distribution defaults to the full range. You can switch it to the last 7 or 30 days. Sort the full-range table by clicking a heading or export matching rows with daily values to CSV.
+- Ranges of at least 14 days compare the first and last 7 days. Ranges of 2 to 13 days use the preceding equal period. Growth compares daily averages and share changes use percentage points. New identifies a zero baseline. Estimates include known amounts only. Missing prices and model details are flagged.
 
 ## Cache analysis
 
