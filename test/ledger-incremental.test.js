@@ -11,6 +11,7 @@ const zlib = require("node:zlib");
 const { query, sourceStatus } = require("../lib/ledger-query.js");
 const { getProvider } = require("../providers");
 const { openLedger, reprice, savedPrices, sync } = require("../lib/ledger-store.js");
+const { readBackupConfig, scheduledBackup } = require("../lib/ledger.js");
 
 const rate = (input = 1) => ({ input_cost_per_token: input, output_cost_per_token: input });
 const time = Date.UTC(2026, 10, 17, 8);
@@ -537,4 +538,61 @@ test("invalid client counters leave healthy records committed and their files el
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM files").get().n, 3);
   assert.deepEqual(facts(db, "codex").map((row) => row.total).sort((a, b) => a - b), [2, 4, 10]);
   assert.deepEqual((await sync(db)).observationsChanged, {});
+});
+
+test("scheduled backups default to weekly keeping one copy and support file or env overrides", async (t) => {
+  const { db, env, write } = fixture(t);
+  write(".claude/projects/p/f.jsonl", line(claude("bk", 5)));
+  await sync(db);
+  const ledgerPath = env.AIUSAGE_LEDGER_DB;
+  const backupsDir = path.join(path.dirname(ledgerPath), "backups");
+  const listBackups = () => fs.readdirSync(backupsDir).sort();
+
+  assert.deepEqual(readBackupConfig(ledgerPath, {}), { intervalDays: 7, keep: 1 });
+
+  const day1 = scheduledBackup(db, ledgerPath, { now: new Date("2026-12-01T08:00:00Z"), env: {} });
+  assert.equal(path.basename(day1), "2026-12-01.sqlite3");
+  assert.deepEqual(listBackups(), ["2026-12-01.sqlite3"]);
+
+  // Extra dated backups older than latest are pruned even when interval has not elapsed.
+  fs.writeFileSync(path.join(backupsDir, "2026-11-29.sqlite3"), "old");
+  fs.writeFileSync(path.join(backupsDir, "2026-11-30.sqlite3"), "old");
+  const day6 = scheduledBackup(db, ledgerPath, { now: new Date("2026-12-07T08:00:00Z"), env: {} });
+  assert.equal(path.basename(day6), "2026-12-01.sqlite3");
+  assert.deepEqual(listBackups(), ["2026-12-01.sqlite3"]);
+
+  const day8 = scheduledBackup(db, ledgerPath, { now: new Date("2026-12-08T08:00:00Z"), env: {} });
+  assert.equal(path.basename(day8), "2026-12-08.sqlite3");
+  assert.deepEqual(listBackups(), ["2026-12-08.sqlite3"]);
+
+  // backup.json overrides defaults; env overrides backup.json.
+  write("backup.json", JSON.stringify({ intervalDays: 1, keep: 2 }));
+  assert.deepEqual(readBackupConfig(ledgerPath, {}), { intervalDays: 1, keep: 2 });
+  const day9 = scheduledBackup(db, ledgerPath, { now: new Date("2026-12-09T08:00:00Z"), env: {} });
+  assert.equal(path.basename(day9), "2026-12-09.sqlite3");
+  assert.deepEqual(listBackups(), ["2026-12-08.sqlite3", "2026-12-09.sqlite3"]);
+
+  const disabled = scheduledBackup(db, ledgerPath, {
+    now: new Date("2026-12-10T08:00:00Z"),
+    env: { AIUSAGE_BACKUP_INTERVAL_DAYS: "0" },
+  });
+  assert.equal(disabled, null);
+  assert.deepEqual(listBackups(), ["2026-12-08.sqlite3", "2026-12-09.sqlite3"]);
+
+  const envKeep = scheduledBackup(db, ledgerPath, {
+    now: new Date("2026-12-10T08:00:00Z"),
+    env: { AIUSAGE_BACKUP_INTERVAL_DAYS: "1", AIUSAGE_BACKUP_KEEP: "1" },
+  });
+  assert.equal(path.basename(envKeep), "2026-12-10.sqlite3");
+  assert.deepEqual(listBackups(), ["2026-12-10.sqlite3"]);
+
+  assert.throws(
+    () => readBackupConfig(ledgerPath, { AIUSAGE_BACKUP_KEEP: "-1" }),
+    (err) => err.code === "ERR_AIUSAGE_BACKUP_CONFIG",
+  );
+  write("backup.json", "{invalid");
+  assert.throws(
+    () => readBackupConfig(ledgerPath, {}),
+    (err) => err.code === "ERR_AIUSAGE_BACKUP_CONFIG",
+  );
 });

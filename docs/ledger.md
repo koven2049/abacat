@@ -33,7 +33,7 @@ previous calculation and pause scheduled uploads while collection continues.
 
 On macOS, use `abacat ledger install-schedule` from the collecting account's
 desktop session. The job runs about every 15 minutes to collect, send any
-configured snapshot, and check for a daily backup. Maintenance reports backup
+configured snapshot, and check for a scheduled backup. Maintenance reports backup
 errors separately from collection results.
 
 `ledger status`, `ledger sync` and `maintain` report `taskCoverage` for today and the previous two days
@@ -222,6 +222,13 @@ node ledger.js backup "$HOME/usage-backup.sqlite3"
 AIUSAGE_LEDGER_DB="$HOME/usage-backup.sqlite3" abacat ledger status
 AIUSAGE_LEDGER_DB="$HOME/usage-backup.sqlite3" node ledger.js report daily
 ```
+
+Scheduled maintenance stores automatic backups under `~/.ai/aiusage/backups/` as
+`YYYY-MM-DD.sqlite3` (UTC date). By default it creates a backup every 7 days and
+keeps at most 1 automatic backup. To customize, place `backup.json` next to the
+ledger (for example `{"intervalDays": 7, "keep": 1}`) or set
+`AIUSAGE_BACKUP_INTERVAL_DAYS` and `AIUSAGE_BACKUP_KEEP` (environment variables
+override `backup.json`; set either to `0` to disable automatic backups).
 
 Stop collection and close other ledger connections. Move the old database
 and its `-wal` and `-shm` files together to a separate directory. Copy the

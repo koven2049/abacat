@@ -51,7 +51,7 @@ Ubuntu requires a desktop session with XDG autostart support. Use a separate ser
 login on Ubuntu or to restart after a crash.
 
 On macOS, the service uses the existing scheduled collection job if loaded and collects locally if the job falls behind.
-[Ledger jobs](ledger.md#collect-and-verify) handle peer uploads and daily backups.
+[Ledger jobs](ledger.md#collect-and-verify) handle peer uploads and scheduled backups.
 
 </details>
 

@@ -2,8 +2,9 @@
 
 [简体中文](docs/CHANGELOG.zh.md)
 
-## 1.2.3 - 2026-12-24
+## 1.2.4 - 2026-12-27
 
+- Scheduled ledger backups now default to weekly (every 7 days) and keep at most 1 automatic backup. Configure retention and interval via `backup.json` next to the ledger or `AIUSAGE_BACKUP_INTERVAL_DAYS` and `AIUSAGE_BACKUP_KEEP`.
 - Show a Tailscale setup hint and a direct link to the connection guide in Scan on phone. Local dashboards show the command with the current port. QR codes and pairing still require HTTPS.
 
 ## 1.2.2 - 2026-12-24

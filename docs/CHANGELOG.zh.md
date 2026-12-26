@@ -2,8 +2,9 @@
 
 [English](../CHANGELOG.md)
 
-## 1.2.3 - 2026-12-24
+## 1.2.4 - 2026-12-27
 
+- 定时账本备份默认改为每 7 天备份一次、最多保留 1 份自动备份，并支持通过账本同目录的 `backup.json` 或环境变量 `AIUSAGE_BACKUP_INTERVAL_DAYS`、`AIUSAGE_BACKUP_KEEP` 自定义。
 - 「手机扫码」直接显示 Tailscale 提示和连接说明入口。本机访问时高亮显示带实际端口的命令，二维码和配对码仍需通过 HTTPS 生成。
 
 ## 1.2.2 - 2026-12-24

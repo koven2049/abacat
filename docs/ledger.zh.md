@@ -289,7 +289,7 @@ AIUSAGE_LEDGER_DB="$HOME/usage-backup.sqlite3" node ledger.js report daily
 
 `backup` 通过 SQLite 生成一致快照，校验通过后写入尚不存在的目标文件。不要把
 运行中的 `ledger.sqlite3` 单文件复制当作快照，未合并到主文件的事务可能在 WAL 中。
-定时采集在 `~/.ai/aiusage/backups/` 内按 UTC 日期创建快照并保留最近三个日期。
+定时采集在 `~/.ai/aiusage/backups/` 内按 UTC 日期创建快照（`YYYY-MM-DD.sqlite3`），默认每 7 天备份一次、最多保留 1 份自动备份。可在账本同目录创建 `backup.json`（如 `{"intervalDays": 7, "keep": 1}`）或设置环境变量 `AIUSAGE_BACKUP_INTERVAL_DAYS`、`AIUSAGE_BACKUP_KEEP` 调整（环境变量优先于配置文件；任一项设为 `0` 可关闭自动备份）。
 若需覆盖本机磁盘损坏，请另外保存经过校验的快照副本。
 
 整库恢复先通过 `AIUSAGE_LEDGER_DB` 核对快照的 UUID、完整性、修订和各来源报表。
