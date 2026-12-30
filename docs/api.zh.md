@@ -198,7 +198,7 @@ API 默认关闭。`--enable-external-api` 仅设置初始值。网页保存的�
 
 ## 会话分析
 
-桌面管理员可在会话列表查询中加 `names=1`。每行的 `identity` 包含 `projectId`、`projectName`、`title`、`parentId`、`parentTitle` 和 `rootTitle`，未知字段为 null。父会话标识指向直接上级。跨多级时额外提供主会话标题。行金额只计本会话。访客、外部令牌及小组件均无权读取名称或调用以下接口。
+桌面管理员可在会话列表查询中加 `names=1`。每行的 `identity` 包含 `projectId`、`projectName`、`title`、`parentId`、`parentTitle`、`rootTitle`、`nativeId` 和 `parentNativeId`，未知字段为 null。仅看板所在主机采集的 DSH 会话提供原生 ID。即使缺少上级日志，子会话仍可提供上级原生 ID。远端会话和其他来源的两个原生 ID 字段均为 null。父会话标识指向直接上级。跨多级时额外提供主会话标题。行金额只计本会话。访客、外部令牌及小组件均无权读取名称或调用以下接口。
 
 - `GET /api/v1/session-ai` 返回 `{baseURL, model, hasKey}`。同源 `PUT` 接受 `{baseURL, model, apiKey}`，同一地址留空 Key 可沿用已保存的值。更换地址须重填。用 `DELETE` 清除设置。仅接受本机回环或已配置的 HTTPS 看板地址。
 - `GET /api/v1/usage/session-diagnosis` 沿用会话详情的查询参数，必须指定 `id` 和日期范围。返回数值统计 `summary` 、按模型拆分的 `models` 和可空的最高费用小时 `peak`。同源 `POST` 仅接受 `{"language":"zh"}` 或 `{"language":"en"}`，重新从账本读取并仅把统计摘要交给配置的模型，额外返回 `ai`（文本、模型、输入和输出 Token、缓存标记、本次分析估算费用 `costUSD`）。

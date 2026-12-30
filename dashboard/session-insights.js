@@ -32,9 +32,13 @@ function namedSessions(params, options) {
     if (projectId && project.projectName && !preferredNames.has(projectId)) preferredNames.set(projectId, project.projectName);
     const parentId = item?.parent && item.parent !== row.id ? item.parent : null;
     const parent = parentId && meta.get(parentId);
+    const local = row.deviceId === localId && item?.deviceId === localId;
     row.identity = {
       projectId, projectName: null, title: item?.title ?? null,
       parentId, parentTitle: parent?.deviceId === row.deviceId ? parent.title ?? null : null,
+      nativeId: local ? item.nativeId ?? null : null,
+      // The child records the native ID even if the parent log is missing.
+      parentNativeId: local && parentId ? item.parentNativeId ?? null : null,
       rootTitle: root && root !== item && root !== parent ? root.title ?? null : null,
     };
   }

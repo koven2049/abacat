@@ -55,7 +55,9 @@ function readMetadata(sel, meta, taskReports = [], privateNames = false) {
       }
       // A receiver can have peer reports before the first local collection.
       if (localId && db.prepare("SELECT 1 FROM sqlite_schema WHERE name='task_sessions' AND type='table'").get()) {
-        for (const [key, value] of readLocalTasks(db, localId, { start: sel.bounds.start, end: sel.bounds.end })) {
+        for (const [key, value] of readLocalTasks(db, localId, {
+          start: sel.bounds.start, end: sel.bounds.end, includeNativeIds: privateNames,
+        })) {
           meta.set(key, value);
         }
       }

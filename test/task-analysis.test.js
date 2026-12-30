@@ -7,6 +7,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
+const { zstdCompressSync } = require("node:zlib");
 const { DatabaseSync } = require("node:sqlite");
 const { openLedger, put, revision } = require("../lib/ledger-store.js");
 const { syncTaskHistory, readLocalTasks, taskSnapshot, taskNames, validTaskName, projectInfo } = require("../lib/task-history.js");
@@ -611,6 +612,62 @@ test("Kimi metadata keeps provider session IDs for workspace and legacy layouts"
   const second = local.get(taskKey(f.device, "kimi", "uuid-456"));
   assert.ok(second);
   assert.equal(second.turns, 1);
+});
+
+test("DSH metadata keeps prefixed parent session IDs linked to the real parent row", async (t) => {
+  const f = fixture(t);
+  const now = Date.now();
+  const parentId = "session-11111111-1111-4111-8111-111111111111";
+  const childId = "22222222-2222-4222-8222-222222222222";
+  const bareParentId = "33333333-3333-4333-8333-333333333333";
+  const bareChildId = "44444444-4444-4444-8444-444444444444";
+  const transcript = (directory, session, parentSession) => {
+    const file = path.join(f.env.AIUSAGE_DSH_DIR, "project", directory, "session.v4.jsonl.zstd");
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const event = { type: "session", id: session, cwd: f.root, time: now, ...(parentSession ? { parentSession } : {}) };
+    fs.writeFileSync(file, zstdCompressSync(Buffer.from(JSON.stringify(event) + "\n")));
+  };
+  transcript(parentId, parentId);
+  transcript(childId, childId, parentId);
+  transcript(bareParentId, bareParentId);
+  transcript(bareChildId, bareChildId, bareParentId);
+  await syncTaskHistory(f.db, { sources: ["dsh"], now });
+  const local = readLocalTasks(f.db, f.device, { includeNativeIds: true });
+  const parent = local.get(taskKey(f.device, "dsh", parentId));
+  const child = local.get(taskKey(f.device, "dsh", childId));
+  assert.ok(parent);
+  assert.ok(child);
+  assert.equal(child.parent, parent.key, "prefixed parent links to its actual usage session");
+  assert.equal(parent.nativeId, parentId);
+  assert.equal(child.nativeId, childId);
+  assert.equal(child.parentNativeId, parentId, "native parent ID is available for local display");
+  assert.equal(readLocalTasks(f.db, f.device).get(parent.key).nativeId, null, "raw IDs require the admin-view opt-in");
+  const bareParent = local.get(taskKey(f.device, "dsh", bareParentId));
+  const bareChild = local.get(taskKey(f.device, "dsh", bareChildId));
+  assert.ok(bareParent);
+  assert.ok(bareChild);
+  assert.equal(bareChild.parent, bareParent.key, "unprefixed parent links remain intact");
+});
+
+test("local DSH parent IDs survive missing parent logs and custom source names", t => {
+  const f = fixture(t);
+  const now = Date.now();
+  taskSchema(f.db);
+  const insert = f.db.prepare("INSERT INTO task_sessions(file_id, source, session, parent) VALUES (?,?,?,?)");
+  const sources = ["dsh", "custom-dsh-0123456789ab", "codex"];
+  for (const source of sources) {
+    insert.run(source, source, "session-child", "session-missing");
+    f.fact({ source, session: "session-child", time: now });
+  }
+  const { namedSessions } = require("../dashboard/session-insights.js");
+  const { sessions } = namedSessions(paramsFor(now), { dataDir: f.dataDir });
+  for (const source of sources) {
+    const { identity } = sessions.find(row => row.id === taskKey(f.device, source, "session-child"));
+    assert.equal(identity.nativeId, source === "codex" ? null : "session-child", source);
+    assert.equal(identity.parentNativeId, source === "codex" ? null : "session-missing", source);
+    assert.equal(identity.parentId, taskKey(f.device, source, "session-missing"));
+  }
+  assert.doesNotMatch(JSON.stringify(taskSnapshot(f.db)), /session-(child|missing)/);
 });
 
 test("task session costs merge selected child usage and preserve zero, partial and unknown amounts", async (t) => {

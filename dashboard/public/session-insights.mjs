@@ -5,7 +5,7 @@ export const insightsMarkup = `
     <select id="session-project" aria-label="筛选项目" data-en-aria-label="Filter projects"></select>
     <input type="search" id="session-search" autocomplete="off" maxlength="160"
       aria-label="搜索会话" data-en-aria-label="Search sessions"
-      placeholder="搜索标题、项目或短编号" data-en-placeholder="Search titles, projects or IDs">
+      placeholder="搜索标题、项目或会话 ID" data-en-placeholder="Search titles, projects or session IDs">
     <button type="button" class="button quiet" id="session-mask" data-en="Hide titles">隐藏标题</button>
     <button type="button" class="button" id="session-config" data-en="AI settings">AI 设置</button>
   </div>
@@ -45,6 +45,7 @@ export function matchesSessionSearch(row, query, masked, t) {
   if (!q) return true;
   const i = row.identity;
   return [row.id, shortId(row.id), i?.parentId, i?.parentId && parentLabel(shortId(i.parentId), t),
+    i?.nativeId, i?.parentNativeId, i?.parentNativeId && parentLabel(i.parentNativeId, t),
     i && projectLabel(i, t), ...(masked ? [] : [i?.title, i?.parentTitle, i?.rootTitle])]
     .some(value => value?.toLowerCase().includes(q));
 }
@@ -182,8 +183,8 @@ export function createInsights({ api, byId, language, t, notify, onFilter }) {
   function updateMask() {
     mask.textContent = masked ? t("显示标题", "Show titles") : t("隐藏标题", "Hide titles");
     mask.setAttribute("aria-pressed", String(masked));
-    if (masked) search.placeholder = t("搜索项目或短编号", "Search projects or IDs");
-    else search.placeholder = t("搜索标题、项目或短编号", "Search titles, projects or IDs");
+    if (masked) search.placeholder = t("搜索项目或会话 ID", "Search projects or session IDs");
+    else search.placeholder = t("搜索标题、项目或会话 ID", "Search titles, projects or session IDs");
   }
   mask.addEventListener("click", () => {
     masked = !masked;
@@ -259,8 +260,8 @@ export function createInsights({ api, byId, language, t, notify, onFilter }) {
     label(row, detail = false) {
       const i = row.identity;
       if (!i) return "";
-      const id = shortId(row.id);
-      const parent = i.parentId && ((!masked && i.parentTitle) || shortId(i.parentId));
+      const id = i.nativeId || shortId(row.id);
+      const parent = i.parentId && ((!masked && i.parentTitle) || i.parentNativeId || shortId(i.parentId));
       const title = (!masked && i.title) || (parent ? t("子会话", "Child session") : t("未命名会话", "Untitled session"));
       const line = [projectLabel(i, t), title, parent && parentLabel(parent, t),
         !masked && i.rootTitle && t("主会话 ", "Root ") + i.rootTitle,

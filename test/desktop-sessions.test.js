@@ -137,8 +137,9 @@ test("desktop drill-down carries the applied dates and device while adding its o
 
 test("session search finds children by their direct parent ID even when the parent is outside the list", () => {
   const parentId = "ab12cd345678";
-  const child = { id: "123456789abc", identity: { parentId } };
-  const sibling = { id: "789abcdef012", identity: { parentId, parentTitle: "Design review" } };
+  const parentNativeId = "session-e640ff3a-61d9-444c-8403-7b8f5e6fc5da";
+  const child = { id: "123456789abc", identity: { parentId, nativeId: "ca4c2f5d-2026-4085-be3b-21b0a714881b", parentNativeId } };
+  const sibling = { id: "789abcdef012", identity: { parentId, parentTitle: "Design review", parentNativeId } };
   const rows = [child, sibling, { id: "ef0123456789", identity: { parentId: child.id } }, { id: "111111" }];
   const find = (query, masked = false, t = zh => zh) => rows.filter(row => matchesSessionSearch(row, query, masked, t));
   for (const query of ["ab12cd", " #AB12CD ", "上级 #ab12cd", parentId]) {
@@ -150,6 +151,11 @@ test("session search finds children by their direct parent ID even when the pare
   assert.deepEqual(find("design review", true), []);
   assert.deepEqual(find("#789abc"), [sibling]);
   assert.deepEqual(find("#123456"), [child, rows[2]]);
+  for (const query of [parentNativeId, "SESSION-E640FF3A-61D9-444C-8403-7B8F5E6FC5DA", "上级 " + parentNativeId]) {
+    assert.deepEqual(find(query), [child, sibling]);
+    assert.deepEqual(find(query, true), [child, sibling], "native IDs remain searchable when titles are hidden");
+  }
+  assert.deepEqual(find(child.identity.nativeId), [child]);
 });
 
 test("desktop platform filtering uses registered choices and survives date, device, and evidence navigation", async () => {
